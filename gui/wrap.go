@@ -12,66 +12,19 @@ func NewWrap(data string, weight int, pos Position) *Wrap {
 }
 
 func (w *Wrap) init() {
-	textLen := len(w.data)
+	w.columns = nil
+	if w.Weight <= 0 {
+		w.Weight = 1
+	}
+
+	texts := []rune(w.data)
+	textLen := len(texts)
 	if textLen <= w.Weight {
 		w.columns = append(w.columns, NewColumn(w.data, w.pos))
 		return
 	}
 
-	count := textLen / w.Weight
-	if textLen%w.Weight != 0 {
-		count++
-	}
-
-	switch w.pos {
-	case Position_Center:
-		w.center(textLen, count)
-	case Position_Down:
-		w.down(textLen, count)
-	case Position_Left:
-		w.center(textLen, count)
-	case Position_Left_Down:
-		w.leftDown(textLen, count)
-	case Position_Left_Up:
-		w.leftUp(textLen, count)
-	case Position_Right:
-		w.center(textLen, count)
-	case Position_Right_Down:
-		w.leftDown(textLen, count)
-	case Position_Right_Up:
-		w.leftUp(textLen, count)
-	case Position_Up:
-		w.up(textLen, count)
-	}
-}
-
-func (w *Wrap) leftUp(textLen, count int) {
-	w.columns = append(w.columns, NewColumn(w.data[0:w.Weight], w.pos))
-	for i := 1; i < count; i++ {
-		start := i * w.Weight
-		end := start + w.Weight
-		if end > textLen {
-			end = textLen
-		}
-
-		w.columns = append(w.columns, NewColumn(w.data[start:end], Position_Left))
-	}
-}
-
-func (w *Wrap) up(textLen, count int) {
-	w.columns = append(w.columns, NewColumn(w.data[0:w.Weight], w.pos))
-	for i := 1; i < count; i++ {
-		start := i * w.Weight
-		end := start + w.Weight
-		if end > textLen {
-			end = textLen
-		}
-
-		w.columns = append(w.columns, NewColumn(w.data[start:end], Position_Center))
-	}
-}
-
-func (w *Wrap) center(textLen, count int) {
+	count := (textLen + w.Weight - 1) / w.Weight
 	for i := 0; i < count; i++ {
 		start := i * w.Weight
 		end := start + w.Weight
@@ -79,34 +32,33 @@ func (w *Wrap) center(textLen, count int) {
 			end = textLen
 		}
 
-		w.columns = append(w.columns, NewColumn(w.data[start:end], w.pos))
+		w.columns = append(w.columns, NewColumn(string(texts[start:end]), w.columnPosition(i, count)))
 	}
 }
 
-func (w *Wrap) leftDown(textLen, count int) {
-	for i := 0; i < count-1; i++ {
-		start := i * w.Weight
-		end := start + w.Weight
-		if end > textLen {
-			end = textLen
+func (w *Wrap) columnPosition(index, count int) Position {
+	switch w.pos {
+	case Position_Left_Up, Position_Right_Up:
+		if index == 0 {
+			return w.pos
 		}
-
-		w.columns = append(w.columns, NewColumn(w.data[start:end], Position_Left))
-	}
-
-	w.columns = append(w.columns, NewColumn(w.data[(count-1)*w.Weight:textLen], w.pos))
-}
-
-func (w *Wrap) down(textLen, count int) {
-	for i := 0; i < count-1; i++ {
-		start := i * w.Weight
-		end := start + w.Weight
-		if end > textLen {
-			end = textLen
+		return Position_Left
+	case Position_Up:
+		if index == 0 {
+			return Position_Up
 		}
-
-		w.columns = append(w.columns, NewColumn(w.data[start:end], Position_Center))
+		return Position_Center
+	case Position_Left_Down, Position_Right_Down:
+		if index == count-1 {
+			return w.pos
+		}
+		return Position_Left
+	case Position_Down:
+		if index == count-1 {
+			return Position_Down
+		}
+		return Position_Center
+	default:
+		return w.pos
 	}
-
-	w.columns = append(w.columns, NewColumn(w.data[(count-1)*w.Weight:textLen], w.pos))
 }

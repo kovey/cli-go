@@ -50,5 +50,5 @@ func CurrentDir() string {
 }
 
 func IsRunWithGoRunCmd() bool {
-	return strings.Contains(RunDir(), os.TempDir())
+	return strings.Contains(RunDir(), "go-build")
 }

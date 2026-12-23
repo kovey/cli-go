@@ -1772,9 +1772,9 @@ type testServ struct {
 	ServBase
 }
 
-func (t *testServ) Init(AppInterface) error          { return nil }
-func (t *testServ) Run(AppInterface) error           { return nil }
-func (t *testServ) AsyncLogClose(AppInterface)       {} // override to prevent async.Close panic
+func (t *testServ) Init(AppInterface) error    { return nil }
+func (t *testServ) Run(AppInterface) error     { return nil }
+func (t *testServ) AsyncLogClose(AppInterface) {} // override to prevent async.Close panic
 
 func TestAppDaemonSetServ(t *testing.T) {
 	app := NewApp("test-setserv")

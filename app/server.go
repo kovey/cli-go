@@ -30,6 +30,14 @@ func (s *ServBase) Version() string {
 	return "0.0.0"
 }
 
+func (s *ServBase) Health(AppInterface) error {
+	return nil
+}
+
+func (s *ServBase) Ready(AppInterface) error {
+	return nil
+}
+
 func (s *ServBase) AsyncLog(a AppInterface) {
 	if os.Getenv(env.DEBUG_ASYNC_OPEN) != "On" {
 		return

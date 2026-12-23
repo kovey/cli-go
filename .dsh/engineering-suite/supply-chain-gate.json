@@ -1,0 +1,14 @@
+{
+  "deps": {
+    "manifests": [
+      "go.mod",
+      "go.sum"
+    ],
+    "auditCommands": [
+      "govulncheck ./..."
+    ]
+  },
+  "secretScan": {
+    "scanWholeTree": false
+  }
+}

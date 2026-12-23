@@ -1,25 +1,8 @@
 package gui
 
 import (
-	"fmt"
 	"regexp"
-)
-
-const (
-	Border_Left_Up      = "┌"
-	Border_Left_Bottom  = "└"
-	Border_Right_Up     = "┐"
-	Border_Right_Bottom = "┘"
-	Border_Horizontal   = "─"
-	Border_Vertical     = "│"
-	Border_T            = "┬"
-	Border_Un_T         = "┴"
-	Border_Left_Center  = "├"
-	Border_Right_Center = "┤"
-	Border_Center       = "┼"
-
-	Reg_Chinese      = "^[\u4E00-\u9FA5]+$"
-	Reg_Chinese_Sign = "^[\u3002|\uff1f|\uff01|\uff0c|\u3001|\uff1b|\uff1a|\u201c|\u201d|\u2018|\u2019|\uff08|\uff09|\u300a|\u300b|\u3010|\u3011|\u007e]+$"
+	"strings"
 )
 
 var (
@@ -59,25 +42,20 @@ func NewBorder(data string) *Border {
 }
 
 func (b *Border) init() {
-	texts := []rune(b.Data)
-	other := 0
-	for _, text := range texts {
-		if IsChinese(string(text)) {
-			other++
-		}
-	}
-	b.Len = len(Border_Left_Up) + len(Border_Right_Up) + len(texts) + other
+	b.Len = len(Border_Left_Up) + len(Border_Right_Up) + displayWidth(b.Data)
 }
+
 func (b *Border) Adjust(maxLen int) {
+	b.prev = ""
+	b.suff = ""
 	if maxLen <= b.Len {
 		return
 	}
 
 	sub := maxLen - b.Len
-	b.prev += b.Data
-
-	for i := 1; i < sub; i++ {
-		b.suff += b.Data
+	b.prev = b.Data
+	if sub > 1 {
+		b.suff = strings.Repeat(b.Data, sub-1)
 	}
 }
 
@@ -86,5 +64,17 @@ func (b *Border) Text() string {
 		return ""
 	}
 
-	return fmt.Sprintf("%s%s%s", b.prev, b.Data, b.suff)
+	return b.prev + b.Data + b.suff
+}
+
+func displayWidth(text string) int {
+	width := 0
+	for _, r := range text {
+		width++
+		if IsChinese(string(r)) {
+			width++
+		}
+	}
+
+	return width
 }

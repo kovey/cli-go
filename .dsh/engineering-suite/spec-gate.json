@@ -1,0 +1,5 @@
+{
+  "enforce": true,
+  "enforceBoundaries": true,
+  "approval": "seam"
+}

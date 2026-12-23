@@ -9,7 +9,18 @@ logs*
 examples/*/mydaemon
 examples/*/basic
 # Coverage
+coverage/
 coverage.out
 coverage.html
 # Bug report (generated)
 BUGS.md
+# Engineering suite runtime artifacts
+.dsh/engineering-suite/missions/
+.dsh/engineering-suite/audit/
+.dsh/engineering-suite/state/
+.dsh/engineering-suite/specs/
+.dsh/engineering-suite/plan.jsonl
+.dsh/engineering-suite/kb/
+.dsh/engineering-suite/releases/
+.dsh/engineering-suite/releases.jsonl
+.dsh/memory/

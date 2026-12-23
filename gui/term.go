@@ -3,6 +3,7 @@ package gui
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/kovey/debug-go/color"
 	"golang.org/x/term"
@@ -15,20 +16,23 @@ func Background() {
 }
 
 func Middle(left, right string) string {
-	w, _, _ := term.GetSize(int(os.Stdin.Fd()))
-	middle := " "
-	leftLen := len(left)
-	rightLen := len(right)
-	middleLen := len(middle)
-	if leftLen+rightLen+middleLen > w {
-		return middle
+	w, _, err := term.GetSize(int(os.Stdin.Fd()))
+	if err != nil {
+		return " "
 	}
 
-	for i := 0; i < w-(leftLen+middleLen+rightLen); i++ {
-		middle += " "
+	return middleWidth(left, right, w)
+}
+
+func middleWidth(left, right string, width int) string {
+	const middleLen = 1
+	leftLen := displayWidth(left)
+	rightLen := displayWidth(right)
+	if leftLen+rightLen+middleLen > width {
+		return " "
 	}
 
-	return middle
+	return " " + strings.Repeat(" ", width-(leftLen+middleLen+rightLen))
 }
 
 func Println(left, middle, right string) {

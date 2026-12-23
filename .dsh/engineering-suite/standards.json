@@ -1,0 +1,25 @@
+{
+  "languages": {
+    "go": {
+      "maxFileLines": 400,
+      "maxFunctionLines": 80,
+      "maxDepth": 4,
+      "maxIfBlockLines": 25,
+      "maxParams": 6,
+      "maxExports": 20
+    }
+  },
+  "forbidCycles": true,
+  "exempt": [
+    "**/*.test.ts",
+    "**/*.test.js",
+    "**/*_test.go",
+    "**/test_*.py",
+    "**/*_test.rb",
+    "**/*_spec.rb",
+    "**/dist/**",
+    "**/build/**",
+    "**/vendor/**",
+    "**/node_modules/**"
+  ]
+}

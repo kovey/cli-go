@@ -83,19 +83,21 @@ func TestCurrentDir(t *testing.T) {
 }
 
 func TestIsRunWithGoRunCmd(t *testing.T) {
-	// IsRunWithGoRunCmd only panics if RunDir panics, and RunDir panics
-	// only if os.Args[0] can't be resolved. That won't happen under test,
-	// but we guard anyway.
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("IsRunWithGoRunCmd() panicked: %v", r)
-		}
-	}()
+	oldArgs := os.Args
+	t.Cleanup(func() { os.Args = oldArgs })
 
-	result := IsRunWithGoRunCmd()
-	// We can't force go-run mode in a compiled test, but we can assert
-	// the function returns a boolean without panicking.
-	if result != true && result != false {
-		t.Errorf("IsRunWithGoRunCmd() returned a non-boolean value: %v", result)
+	os.Args = []string{"/usr/bin/cli"}
+	if IsRunWithGoRunCmd() {
+		t.Fatal("IsRunWithGoRunCmd() = true for /usr/bin/cli, want false")
+	}
+
+	os.Args = []string{filepath.Join(os.TempDir(), "installed", "cli")}
+	if IsRunWithGoRunCmd() {
+		t.Fatal("IsRunWithGoRunCmd() = true for ordinary temp path, want false")
+	}
+
+	os.Args = []string{filepath.Join(os.TempDir(), "go-build123", "b001", "exe", "cli")}
+	if !IsRunWithGoRunCmd() {
+		t.Fatal("IsRunWithGoRunCmd() = false for go-build path, want true")
 	}
 }

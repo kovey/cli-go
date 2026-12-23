@@ -18,22 +18,29 @@ func NewTable() *Table {
 func (t *Table) addRow() {
 	row := NewRow(len(t.rows))
 	t.rows = append(t.rows, row)
+	t.isAdjust = false
 }
 
 func (t *Table) AddRow(row *Row) {
+	if row == nil {
+		return
+	}
+
 	row.index = len(t.rows)
 	t.rows = append(t.rows, row)
+	t.isAdjust = false
 }
 
-func (t *Table) AddColor(index int, text string, color color.Color) {
-	if index > len(t.rows) {
+func (t *Table) AddColor(index int, text string, c color.Color) {
+	if index < 0 || index > len(t.rows) {
 		return
 	}
 	if index == len(t.rows) {
 		t.addRow()
 	}
 
-	t.rows[index].AddColor(text, color)
+	t.rows[index].AddColor(text, c)
+	t.isAdjust = false
 }
 
 func (t *Table) Add(index int, text string) {
@@ -58,11 +65,17 @@ func (t *Table) adjust() {
 		return
 	}
 
+	columnCount := 0
+	for _, r := range t.rows {
+		if len(r.columns) > columnCount {
+			columnCount = len(r.columns)
+		}
+	}
+
 	for _, r := range t.rows {
 		r.Final(rowCount)
 	}
 
-	columnCount := len(t.rows[0].columns)
 	for i := 0; i < columnCount; i++ {
 		maxLen := 0
 		for _, r := range t.rows {

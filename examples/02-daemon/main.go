@@ -38,6 +38,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/kovey/cli-go/app"
@@ -72,7 +73,7 @@ func (s *DaemonService) Init(a app.AppInterface) error {
 
 // Run is the main daemon loop.
 func (s *DaemonService) Run(a app.AppInterface) error {
-	debug.Info("[%s] daemon started, pid=%d", a.Name(), a.(*app.App).Pid())
+	debug.Info("[%s] daemon started, pid=%d", a.Name(), os.Getpid())
 
 	// Simulate a long-running daemon loop
 	for {
@@ -108,5 +109,6 @@ func main() {
 
 	if err := cli.Run(); err != nil {
 		debug.Erro("daemon error: %s", err)
+		os.Exit(1)
 	}
 }

@@ -1,0 +1,18 @@
+{
+  "commands": [
+    {
+      "id": "test",
+      "name": "测试",
+      "command": "go test ./...",
+      "required": true,
+      "phase": "gate"
+    },
+    {
+      "id": "lint",
+      "name": "lint",
+      "command": "go vet ./...",
+      "required": false,
+      "phase": "lint"
+    }
+  ]
+}

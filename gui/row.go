@@ -12,26 +12,25 @@ type Row struct {
 }
 
 func NewRow(index int) *Row {
-	r := &Row{index: index}
-	return r
+	return &Row{index: index}
 }
 
-func (r *Row) AddColor(data string, color color.Color) {
+func (r *Row) AddColor(data string, c color.Color) {
 	switch r.index {
 	case 0:
 		if len(r.columns) == 0 {
-			r.columns = append(r.columns, NewColumnBy(data, Position_Left_Up, color))
+			r.columns = append(r.columns, NewColumnBy(data, Position_Left_Up, c))
 			return
 		}
 
-		r.columns = append(r.columns, NewColumnBy(data, Position_Up, color))
+		r.columns = append(r.columns, NewColumnBy(data, Position_Up, c))
 	default:
 		if len(r.columns) == 0 {
-			r.columns = append(r.columns, NewColumnBy(data, Position_Left, color))
+			r.columns = append(r.columns, NewColumnBy(data, Position_Left, c))
 			return
 		}
 
-		r.columns = append(r.columns, NewColumnBy(data, Position_Center, color))
+		r.columns = append(r.columns, NewColumnBy(data, Position_Center, c))
 	}
 }
 
@@ -46,11 +45,12 @@ func (r *Row) Final(rowCount int) {
 	}
 
 	if rowCount == 1 {
-		r.columns[0].Add(Position_Left_Down)
-		r.columns[length-1].Add(Position_Right_Down)
-		for i := 1; i < length-1; i++ {
-			r.columns[i].Add(Position_Down)
-		}
+		r.finalSingleRow(length)
+		return
+	}
+
+	if length == 1 {
+		r.finalSingleColumn(rowCount)
 		return
 	}
 
@@ -71,8 +71,49 @@ func (r *Row) Final(rowCount int) {
 	}
 }
 
+func (r *Row) finalSingleRow(length int) {
+	first := r.columns[0]
+	first.Add(Position_Left_Down)
+	first.leftUp = Border_Left_Up
+
+	if length == 1 {
+		first.Add(Position_Right_Down)
+		first.leftUp = Border_Left_Up
+		first.leftDown = Border_Left_Bottom
+		first.rightUp = Border_Right_Up
+		first.rightDown = Border_Right_Bottom
+		return
+	}
+
+	for i := 1; i < length-1; i++ {
+		r.columns[i].Add(Position_Down)
+		r.columns[i].leftUp = Border_T
+	}
+
+	last := r.columns[length-1]
+	last.Add(Position_Right_Down)
+	last.leftUp = Border_T
+	last.rightUp = Border_Right_Up
+}
+
+func (r *Row) finalSingleColumn(rowCount int) {
+	col := r.columns[0]
+	switch {
+	case r.index == 0:
+		col.Reset(Position_Right_Up)
+		col.leftUp = Border_Left_Up
+	case rowCount-1 == r.index:
+		col.Reset(Position_Right_Down)
+		col.leftUp = Border_Left_Center
+		col.leftDown = Border_Left_Bottom
+	default:
+		col.Reset(Position_Right)
+		col.leftUp = Border_Left_Center
+	}
+}
+
 func (t *Row) ColumnLen(index int) int {
-	if index >= len(t.columns) {
+	if index < 0 || index >= len(t.columns) {
 		return 0
 	}
 
@@ -107,7 +148,7 @@ func (t *Row) Text() string {
 }
 
 func (t *Row) Adjust(index, maxLen int) {
-	if index >= len(t.columns) {
+	if index < 0 || index >= len(t.columns) {
 		return
 	}
 

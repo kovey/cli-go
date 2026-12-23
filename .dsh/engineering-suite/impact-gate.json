@@ -1,0 +1,4 @@
+{
+  "testCommandTemplate": "go test {files}",
+  "defaultBase": "HEAD"
+}

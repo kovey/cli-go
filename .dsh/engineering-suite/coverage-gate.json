@@ -1,0 +1,8 @@
+{
+  "coverageCommand": "go test ./... -coverprofile=coverage/cover.out",
+  "reportFile": "coverage/cover.out",
+  "reportFormat": "go-cover",
+  "thresholds": {
+    "total": 70
+  }
+}
