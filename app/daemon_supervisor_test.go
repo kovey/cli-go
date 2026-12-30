@@ -71,6 +71,7 @@ func newSupervisorDaemon(t *testing.T, pidFile, mode string) *Daemon {
 	d.pid = os.Getpid()
 	d.pidFile = pidFile
 	d.args = []string{testBinary(t), "-test.run=TestHelperProcess"}
+	d.cfg.Daemon.HeartbeatTimeout = 30 * time.Second
 	return d
 }
 

@@ -1,10 +1,11 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"os"
 	"regexp"
-
-	"github.com/kovey/debug-go/debug"
 )
 
 var Usage = func() {
@@ -12,6 +13,9 @@ var Usage = func() {
 }
 
 var commandLine = NewCommandLine()
+
+// ErrHelpRequested is returned by Parse/ParseE when help output was printed.
+var ErrHelpRequested = errors.New("help requested")
 
 var (
 	shortNamePattern = regexp.MustCompile("^[a-zA-Z]+$")
@@ -44,10 +48,27 @@ type CommandLine struct {
 	isParsed bool
 	hasFlag  bool
 	help     *Help
+	out      io.Writer
+	usage    func()
 }
 
 func NewCommandLine() *CommandLine {
-	return &CommandLine{flags: NewFlags(), help: NewHelp("")}
+	return &CommandLine{flags: NewFlags(), help: NewHelp(""), out: os.Stdout}
+}
+
+func (c *CommandLine) SetOutput(w io.Writer) {
+	if w == nil {
+		w = os.Stdout
+	}
+
+	c.out = w
+	if c.help != nil {
+		c.help.Writer = w
+	}
+}
+
+func (c *CommandLine) SetUsage(usage func()) {
+	c.usage = usage
 }
 
 func (c *CommandLine) CleanDefaults() {
@@ -59,8 +80,34 @@ func (c *CommandLine) CleanDefaults() {
 	c.hasFlag = false
 }
 
+func (c *CommandLine) writer() io.Writer {
+	if c.out != nil {
+		return c.out
+	}
+
+	return os.Stdout
+}
+
 func (c *CommandLine) PrintDefaults() {
+	if c.help == nil {
+		return
+	}
+
+	if c.help.Writer == nil {
+		c.help.showTo(c.writer())
+		return
+	}
+
 	c.help.Show()
+}
+
+func (c *CommandLine) printUsage() {
+	if c.usage != nil {
+		c.usage()
+		return
+	}
+
+	c.PrintDefaults()
 }
 
 func (c *CommandLine) addFlag(opt flagOptions, parents ...string) {
@@ -81,7 +128,7 @@ func (c *CommandLine) addFlag(opt flagOptions, parents ...string) {
 	}
 
 	if c.flags.Has(flag.name) {
-		debug.Warn("flag[%s] is registed", flag.name)
+		defaultLogger.Warn("flag[%s] is registed", flag.name)
 		return
 	}
 
@@ -96,19 +143,19 @@ func (c *CommandLine) addFlag(opt flagOptions, parents ...string) {
 func (c *CommandLine) addChildFlag(flag *Flag, parents []string) {
 	parent := c.flags.Get(parents...)
 	if parent == nil {
-		debug.Warn("parent not found for flag[%s], parent chain: %v", flag.name, parents)
+		defaultLogger.Warn("parent not found for flag[%s], parent chain: %v", flag.name, parents)
 		return
 	}
 
 	if parent.children != nil && parent.children.Has(flag.name) {
-		debug.Warn("flag[%s] is registed", flag.name)
+		defaultLogger.Warn("flag[%s] is registed", flag.name)
 		return
 	}
 
 	parent.AddChild(flag)
 	pCmd := c.help.Get(parents...)
 	if pCmd == nil {
-		debug.Warn("help command not found for flag[%s], parent chain: %v", flag.name, parents)
+		defaultLogger.Warn("help command not found for flag[%s], parent chain: %v", flag.name, parents)
 		return
 	}
 
@@ -121,7 +168,7 @@ func (c *CommandLine) addChildFlag(flag *Flag, parents []string) {
 
 func (c *CommandLine) FlagArg(name, comment string, index int, parents ...string) {
 	if err := c.checkLong(name); err != nil {
-		debug.Erro(err.Error())
+		defaultLogger.Error(err.Error())
 		return
 	}
 
@@ -130,7 +177,7 @@ func (c *CommandLine) FlagArg(name, comment string, index int, parents ...string
 
 func (c *CommandLine) FlagLong(name string, def any, t Type, comment string, parents ...string) {
 	if err := c.checkLong(name); err != nil {
-		debug.Erro(err.Error())
+		defaultLogger.Error(err.Error())
 		return
 	}
 
@@ -139,7 +186,7 @@ func (c *CommandLine) FlagLong(name string, def any, t Type, comment string, par
 
 func (c *CommandLine) Flag(name string, def any, t Type, comment string, parents ...string) {
 	if err := c.checkShort(name); err != nil {
-		debug.Erro(err.Error())
+		defaultLogger.Error(err.Error())
 		return
 	}
 
@@ -148,7 +195,7 @@ func (c *CommandLine) Flag(name string, def any, t Type, comment string, parents
 
 func (c *CommandLine) FlagNonValueLong(name string, comment string, parents ...string) {
 	if err := c.checkLong(name); err != nil {
-		debug.Erro(err.Error())
+		defaultLogger.Error(err.Error())
 		return
 	}
 
@@ -157,7 +204,7 @@ func (c *CommandLine) FlagNonValueLong(name string, comment string, parents ...s
 
 func (c *CommandLine) FlagNonValue(name string, comment string, parents ...string) {
 	if err := c.checkShort(name); err != nil {
-		debug.Erro(err.Error())
+		defaultLogger.Error(err.Error())
 		return
 	}
 

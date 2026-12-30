@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 )
 
@@ -10,10 +12,11 @@ type Help struct {
 	AppName  string
 	Commands *Commands
 	Args     *Args
+	Writer   io.Writer
 }
 
 func NewHelp(appName string) *Help {
-	return &Help{AppName: appName, Commands: NewCommands(), Args: NewArgs()}
+	return &Help{AppName: appName, Commands: NewCommands(), Args: NewArgs(), Writer: os.Stdout}
 }
 
 func (h *Help) Clean() {
@@ -21,7 +24,23 @@ func (h *Help) Clean() {
 	h.Args.Clean()
 }
 
+func (h *Help) writer() io.Writer {
+	if h.Writer != nil {
+		return h.Writer
+	}
+
+	return os.Stdout
+}
+
 func (h *Help) Show() {
+	h.showTo(h.writer())
+}
+
+func (h *Help) showTo(w io.Writer) {
+	if w == nil {
+		w = os.Stdout
+	}
+
 	var builder strings.Builder
 	hasCommands := len(h.Commands.commands) > 0
 	builder.WriteString(h.Title)
@@ -53,10 +72,14 @@ func (h *Help) Show() {
 		builder.WriteString("\r\n\r\n")
 		builder.WriteString(fmt.Sprintf(`Use "%s help <command>" for more information about a command.`, h.AppName))
 	}
-	fmt.Println(builder.String())
+	fmt.Fprintln(w, builder.String())
 }
 
 func (h *Help) Help(commands ...string) {
+	h.helpWith(h.writer(), commands...)
+}
+
+func (h *Help) helpWith(w io.Writer, commands ...string) {
 	var last *Command
 	var prefix []string
 	commMap := h.Commands
@@ -77,11 +100,11 @@ func (h *Help) Help(commands ...string) {
 
 	cs := prefix[:len(prefix)-1]
 	if len(cs) > 0 {
-		last.Help(fmt.Sprintf("%s %s", h.AppName, strings.Join(cs, " ")), h.AppName)
+		last.helpTo(w, fmt.Sprintf("%s %s", h.AppName, strings.Join(cs, " ")), h.AppName)
 		return
 	}
 
-	last.Help(h.AppName, h.AppName)
+	last.helpTo(w, h.AppName, h.AppName)
 }
 
 func (h *Help) Get(commands ...string) *Command {

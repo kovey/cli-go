@@ -11,6 +11,24 @@ func NewWrap(data string, weight int, pos Position) *Wrap {
 	return &Wrap{data: data, Weight: weight, pos: pos}
 }
 
+// Columns returns the wrapped columns. It builds the layout on first use and
+// rebuilds it on every call without accumulating duplicate columns.
+func (w *Wrap) Columns() []*Column {
+	w.init()
+	return w.columns
+}
+
+// Lines returns the data of each wrapped column in order.
+func (w *Wrap) Lines() []string {
+	columns := w.Columns()
+	lines := make([]string, len(columns))
+	for i, column := range columns {
+		lines[i] = column.Data
+	}
+
+	return lines
+}
+
 func (w *Wrap) init() {
 	w.columns = nil
 	if w.Weight <= 0 {

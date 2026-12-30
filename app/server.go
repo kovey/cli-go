@@ -7,7 +7,6 @@ import (
 	"github.com/kovey/cli-go/env"
 	"github.com/kovey/cli-go/util"
 	"github.com/kovey/debug-go/async"
-	"github.com/kovey/debug-go/debug"
 )
 
 type ServInterface interface {
@@ -54,7 +53,7 @@ func (s *ServBase) AsyncLog(a AppInterface) {
 	}
 
 	if err := async.Start(logDir, maxLen); err != nil {
-		debug.Erro("async log start error: %s", err)
+		appLogger(a).Error("async log start error: %s", err)
 		return
 	}
 
@@ -76,18 +75,18 @@ func (s *ServBase) PidFile(a AppInterface) string {
 	return fmt.Sprintf("%s/%s.run.pid", util.CurrentDir(), a.Name())
 }
 
-func (s *ServBase) Flag(AppInterface) error {
-	debug.Info("run flag")
+func (s *ServBase) Flag(a AppInterface) error {
+	appLogger(a).Info("run flag")
 	return nil
 }
 
-func (s *ServBase) Reload(AppInterface) error {
-	debug.Info("run reload")
+func (s *ServBase) Reload(a AppInterface) error {
+	appLogger(a).Info("run reload")
 	return nil
 }
 
 func (s *ServBase) Panic(a AppInterface) {
-	debug.Info("app[%s] is panic", a.Name())
+	appLogger(a).Info("app[%s] is panic", a.Name())
 }
 
 func (s *ServBase) Usage() {

@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 )
 
@@ -82,12 +84,24 @@ type Command struct {
 }
 
 func (c *Command) HelpSub(appName, command string) {
+	c.helpSubTo(os.Stdout, appName, command)
+}
+
+func (c *Command) helpSubTo(w io.Writer, appName, command string) {
 	if sub, ok := c.commands.commands[command]; ok {
-		sub.Help(fmt.Sprintf("%s %s", appName, c.Name), appName)
+		sub.helpTo(w, fmt.Sprintf("%s %s", appName, c.Name), appName)
 	}
 }
 
 func (c *Command) Help(commandPrefix, appName string) {
+	c.helpTo(os.Stdout, commandPrefix, appName)
+}
+
+func (c *Command) helpTo(w io.Writer, commandPrefix, appName string) {
+	if w == nil {
+		w = os.Stdout
+	}
+
 	var builder strings.Builder
 	builder.WriteString(`"`)
 	tmp := strings.Trim(strings.ReplaceAll(commandPrefix, appName, ""), " ")
@@ -132,7 +146,7 @@ func (c *Command) Help(commandPrefix, appName string) {
 		builder.WriteString(fmt.Sprintf(`Use "%s %s help <command>" for more information about a command.`, commandPrefix, c.Name))
 	}
 
-	fmt.Println(builder.String())
+	fmt.Fprintln(w, builder.String())
 }
 
 func (c *Command) AddArg(name, comment string, isShort bool, def any) {

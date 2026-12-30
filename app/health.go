@@ -1,10 +1,6 @@
 package app
 
-import (
-	"time"
-
-	"github.com/kovey/debug-go/debug"
-)
+import "time"
 
 // HealthInterface is an optional interface a service may implement to report
 // liveness. Returning a non-nil error marks the service unhealthy.
@@ -52,6 +48,15 @@ func (d *Daemon) checkReady() {
 
 	ready, ok := serv.(ReadyInterface)
 	if !ok {
+		d.healthMu.Lock()
+		wasReady := d.status.Ready
+		d.status.Ready = true
+		d.status.LastReadyError = ""
+		d.status.CheckedAt = time.Now()
+		d.healthMu.Unlock()
+		if !wasReady {
+			d.logInfo("app[%s] service ready", d.name)
+		}
 		return
 	}
 
@@ -70,12 +75,12 @@ func (d *Daemon) checkReady() {
 
 	if err == nil {
 		if !wasReady {
-			debug.Info("app[%s] service ready", d.name)
+			d.logInfo("app[%s] service ready", d.name)
 		}
 		return
 	}
 
-	debug.Warn("app[%s] service ready check error: %s", d.name, err)
+	d.logWarn("app[%s] service ready check error: %s", d.name, err)
 }
 
 // checkHealth runs the optional Health callback. It reports true when the
@@ -88,6 +93,12 @@ func (d *Daemon) checkHealth() bool {
 
 	health, ok := serv.(HealthInterface)
 	if !ok {
+		d.healthMu.Lock()
+		d.status.Healthy = true
+		d.status.LastHealthError = ""
+		d.healthFails = 0
+		d.status.CheckedAt = time.Now()
+		d.healthMu.Unlock()
 		return false
 	}
 
@@ -110,12 +121,13 @@ func (d *Daemon) checkHealth() bool {
 		return false
 	}
 
-	if fails < daemonHealthFailureThreshold {
-		debug.Warn("app[%s] service health check error(%d/%d): %s", d.name, fails, daemonHealthFailureThreshold, err)
+	threshold := d.healthFailureThreshold()
+	if fails < threshold {
+		d.logWarn("app[%s] service health check error(%d/%d): %s", d.name, fails, threshold, err)
 		return false
 	}
 
-	debug.Erro("app[%s] service unhealthy after %d failed checks: %s", d.name, fails, err)
+	d.logError("app[%s] service unhealthy after %d failed checks: %s", d.name, fails, err)
 	d.setChildRunErr(Err_App_Unhealthy)
 	d.term()
 	return true

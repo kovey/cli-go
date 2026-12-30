@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,7 +10,6 @@ import (
 	"time"
 
 	"github.com/kovey/cli-go/gui"
-	"github.com/kovey/debug-go/debug"
 )
 
 var daemonStopTimeout = 30 * time.Second
@@ -59,8 +59,8 @@ func (d *Daemon) getPidAndChildPid() []int {
 
 func (d *Daemon) notRunning(command string) error {
 	err := fmt.Errorf("app[%s] not running", d.name)
-	debug.Erro(err.Error())
-	gui.PrintlnFailure("app[%s] %s", d.name, command)
+	d.logError(err.Error())
+	d.printlnFailure("app[%s] %s", d.name, command)
 	return err
 }
 
@@ -71,15 +71,18 @@ func (d *Daemon) _reload() error {
 	}
 
 	pid := 0
-	if isProcessAlive(rec.supervisor) {
+	if rec.liveSupervisor() {
 		pid = rec.supervisor
-	} else if isProcessAlive(rec.worker) {
+	} else if rec.liveWorker() {
 		pid = rec.worker
+	}
+	if pid <= 0 {
+		return d.notRunning("reloaded")
 	}
 
 	if err := syscall.Kill(pid, syscall.SIGUSR1); err != nil {
-		debug.Erro("app[%s] reloaded failure: %s", d.name, err)
-		gui.PrintlnFailure("app[%s] reloaded", d.name)
+		d.logError("app[%s] reloaded failure: %s", d.name, err)
+		d.printlnFailure("app[%s] reloaded", d.name)
 		return err
 	}
 
@@ -94,48 +97,50 @@ func (d *Daemon) _stop() error {
 	}
 
 	pid := rec.supervisor
-	if isProcessAlive(rec.supervisor) {
+	if rec.liveSupervisor() {
 		if err := syscall.Kill(rec.supervisor, syscall.SIGTERM); err != nil {
-			debug.Erro("app[%s] stopped failure: %s", d.name, err)
-			gui.PrintlnFailure("pid[%d] of app[%s] stopped", rec.supervisor, d.name)
+			d.logError("app[%s] stopped failure: %s", d.name, err)
+			d.printlnFailure("pid[%d] of app[%s] stopped", rec.supervisor, d.name)
+			return err
+		}
+	} else if rec.liveWorker() {
+		pid = rec.worker
+		if err := signalProcess(rec.worker, syscall.SIGTERM, true); err != nil {
+			d.logError("app[%s] stopped failure: %s", d.name, err)
+			d.printlnFailure("pid[%d] of app[%s] stopped", pid, d.name)
 			return err
 		}
 	} else {
-		pid = rec.worker
-		if err := signalProcess(rec.worker, syscall.SIGTERM, true); err != nil {
-			debug.Erro("app[%s] stopped failure: %s", d.name, err)
-			gui.PrintlnFailure("pid[%d] of app[%s] stopped", pid, d.name)
-			return err
-		}
+		return d.notRunning("stopped")
 	}
 
 	d.waitStopped(rec, pid, pidFile)
-	gui.PrintlnOk("pid[%d] of app[%s] stopped", pid, d.name)
+	d.printlnOk("pid[%d] of app[%s] stopped", pid, d.name)
 	return nil
 }
 
 func (d *Daemon) waitStopped(rec pidRecord, pid int, pidFile string) {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
-	timeout := time.NewTimer(daemonStopTimeout)
+	timeout := time.NewTimer(d.stopTimeout())
 	defer timeout.Stop()
 
-	fmt.Print("stopping.")
+	fmt.Fprint(d.outWriter(), "stopping.")
 	count := 0
 	for {
 		select {
 		case <-ticker.C:
 			count++
 			if count%10 == 0 {
-				fmt.Print(".")
+				fmt.Fprint(d.outWriter(), ".")
 			}
 			if len(rec.livePids()) == 0 {
-				fmt.Println(".")
+				fmt.Fprintln(d.outWriter(), ".")
 				removePidFileIfOwned(pidFile, rec.supervisor)
 				return
 			}
 		case <-timeout.C:
-			fmt.Println(".")
+			fmt.Fprintln(d.outWriter(), ".")
 			d.forceKillStopped(rec, pid, pidFile)
 			return
 		}
@@ -143,10 +148,10 @@ func (d *Daemon) waitStopped(rec pidRecord, pid int, pidFile string) {
 }
 
 func (d *Daemon) forceKillStopped(rec pidRecord, pid int, pidFile string) {
-	debug.Warn("app[%s] pid[%d] not responding to SIGTERM, sending SIGKILL", d.name, pid)
+	d.logWarn("app[%s] pid[%d] not responding to SIGTERM, sending SIGKILL", d.name, pid)
 	for _, livePid := range rec.livePids() {
 		if err := signalProcess(livePid, syscall.SIGKILL, true); err != nil {
-			debug.Erro("app[%s] pid[%d] SIGKILL failure: %s", d.name, livePid, err)
+			d.logError("app[%s] pid[%d] SIGKILL failure: %s", d.name, livePid, err)
 		}
 	}
 
@@ -155,7 +160,7 @@ func (d *Daemon) forceKillStopped(rec pidRecord, pid int, pidFile string) {
 		return
 	}
 
-	debug.Warn("app[%s] pids still alive after SIGKILL", d.name)
+	d.logWarn("app[%s] pids still alive after SIGKILL", d.name)
 }
 
 func waitPidsGone(rec pidRecord, timeout time.Duration) bool {
@@ -173,7 +178,7 @@ func waitPidsGone(rec pidRecord, timeout time.Duration) bool {
 
 func (d *Daemon) _restart() error {
 	if err := d._stop(); err != nil {
-		debug.Erro(err.Error())
+		d.logError(err.Error())
 	}
 
 	if len(d.args) > 1 {
@@ -192,7 +197,7 @@ func (d *Daemon) _kill() error {
 	var errs []string
 	for _, pid := range rec.livePids() {
 		if err := signalProcess(pid, syscall.SIGKILL, true); err != nil {
-			debug.Erro("pid[%d] of app[%s] killed failure", pid, d.name)
+			d.logError("pid[%d] of app[%s] killed failure", pid, d.name)
 			errs = append(errs, fmt.Sprintf("pid[%d]: %s", pid, err.Error()))
 		}
 	}
@@ -201,7 +206,7 @@ func (d *Daemon) _kill() error {
 		return fmt.Errorf("kill errors: %s", strings.Join(errs, "; "))
 	}
 
-	gui.PrintlnOk("app[%s] killed", d.name)
+	d.printlnOk("app[%s] killed", d.name)
 	removePidFileIfOwned(pidFile, rec.supervisor)
 	return nil
 }
@@ -218,7 +223,7 @@ func (d *Daemon) _showVersion() {
 	tb.Add(1, d.name)
 	tb.Add(1, d.serv.Version())
 	tb.Add(1, d.serv.Author())
-	tb.Show()
+	tb.ShowTo(d.outWriter())
 }
 
 func (d *Daemon) _runCommand(command string) error {
@@ -234,14 +239,23 @@ func (d *Daemon) _runCommand(command string) error {
 	case Ko_Command_Restart:
 		return d._restart()
 	case Ko_Command_Help:
-		commandLine.Help()
+		d.getCmdLine().Help()
 		return nil
 	default:
-		return d.runWithDaemon(commandLine.AllArgName()...)
+		return d.runWithDaemon(d.getCmdLine().AllArgName()...)
 	}
 }
 
 func (d *Daemon) Run() error {
+	return d.RunContext(context.Background(), os.Args[1:])
+}
+
+func (d *Daemon) RunContext(ctx context.Context, args []string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	d.ctx, d.cancel = context.WithCancel(ctx)
 	if d.serv == nil {
 		return fmt.Errorf("serv not init")
 	}
@@ -251,33 +265,40 @@ func (d *Daemon) Run() error {
 		return fmt.Errorf("run app flag error: %w", err)
 	}
 
-	commandLine.Parse(os.Args[1:])
-	if !d.isBackground {
-		if flag := commandLine.Get(ko_command_version_arg); flag != nil && flag.has {
-			d._showVersion()
+	cl := d.getCmdLine()
+	if err := cl.ParseE(args); err != nil {
+		if errors.Is(err, ErrHelpRequested) {
 			return nil
 		}
-		if flag := commandLine.Get(ko_command_version_long_arg); flag != nil && flag.has {
-			d._showVersion()
-			return nil
+		return err
+	}
+
+	if !d.isBackground && d.versionRequested(cl) {
+		d._showVersion()
+		return nil
+	}
+
+	return d._runCommand(d.resolveCommand(cl))
+}
+
+func (d *Daemon) versionRequested(cl *CommandLine) bool {
+	for _, name := range []string{ko_command_version_arg, ko_command_version_long_arg} {
+		if f := cl.Get(name); f != nil && f.has {
+			return true
 		}
 	}
 
-	method := Ko_Command_Start
-	if commandLine.hasHelp() {
-		method = Ko_Command_Help
-	} else if f, err := d.Arg(0, TYPE_STRING); err == nil {
-		method = f.String()
+	return false
+}
+
+func (d *Daemon) resolveCommand(cl *CommandLine) string {
+	if cl.hasHelp() {
+		return Ko_Command_Help
 	}
 
-	err := d._runCommand(method)
-	if errors.Is(err, Err_App_Process_Exit_Unexpected) {
-		os.Exit(1)
+	if f, err := d.Arg(0, TYPE_STRING); err == nil {
+		return f.String()
 	}
 
-	if err != nil && d.isBackground {
-		os.Exit(1)
-	}
-
-	return err
+	return Ko_Command_Start
 }

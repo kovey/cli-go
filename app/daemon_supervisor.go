@@ -7,9 +7,6 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-
-	"github.com/kovey/cli-go/gui"
-	"github.com/kovey/debug-go/debug"
 )
 
 const (
@@ -25,26 +22,43 @@ var errPidFileWrite = errors.New("write pid file failure")
 // file, starts the worker, restarts it with exponential backoff and stops it
 // gracefully (or with SIGKILL after shutdownTimeout).
 type daemonSupervisor struct {
-	d               *Daemon
-	restartInitial  time.Duration
-	restartMax      time.Duration
-	healthyUptime   time.Duration
-	shutdownTimeout time.Duration
-	workerDone      chan error
-	startedAt       time.Time
-	restartTimer    *time.Timer
-	backoff         time.Duration
-	state           DaemonState
-	statePath       string
+	d                 *Daemon
+	restartInitial    time.Duration
+	restartMax        time.Duration
+	restartJitter     float64
+	healthyUptime     time.Duration
+	shutdownTimeout   time.Duration
+	policy            RestartPolicy
+	maxRestarts       int
+	restartWindow     time.Duration
+	restartTimes      []time.Time
+	jitterRand        func() float64
+	workerDone        chan error
+	startedAt         time.Time
+	restartTimer      *time.Timer
+	backoff           time.Duration
+	state             DaemonState
+	statePath         string
+	controlMsg        chan controlMessage
+	control           *controlServer
+	lastHeartbeat     time.Time
+	heartbeatTimedOut bool
+	pendingExitReason string
+	keepState         bool
+	stopErr           error
 }
 
 func newDaemonSupervisor(d *Daemon) *daemonSupervisor {
 	return &daemonSupervisor{
 		d:               d,
-		restartInitial:  defaultRestartInitial,
-		restartMax:      defaultRestartMax,
-		healthyUptime:   defaultHealthyUptime,
-		shutdownTimeout: defaultShutdownTimeout,
+		restartInitial:  d.restartInitial(),
+		restartMax:      d.restartMax(),
+		restartJitter:   d.restartJitter(),
+		healthyUptime:   d.healthyUptime(),
+		shutdownTimeout: d.shutdownTimeout(),
+		policy:          d.restartPolicy(),
+		maxRestarts:     d.restartMaxCount(),
+		restartWindow:   d.restartWindow(),
 	}
 }
 
@@ -77,38 +91,44 @@ func backoffAfterExit(current, uptime, healthy, initial, max time.Duration) time
 func (s *daemonSupervisor) run() error {
 	d := s.d
 	if err := acquirePidFile(d.pidFile, d.pid); err != nil {
-		debug.Erro("app[%s] acquire pid file[%s] error: %s", d.name, d.pidFile, err)
-		gui.PrintlnFailure("app[%s] started", d.name)
+		d.logError("app[%s] acquire pid file[%s] error: %s", d.name, d.pidFile, err)
+		d.printlnFailure("app[%s] started", d.name)
 		return err
 	}
 
 	s.statePath = daemonStatePath(d.pidFile)
 	s.initState()
+	s.startControl()
 
 	defer func() {
 		s.clearRestartTimer()
 		s.stopWorker()
+		s.stopControl()
 		removePidFileIfOwned(d.pidFile, d.pid)
-		removeDaemonStateIfOwned(s.statePath, d.pid)
+		if !s.keepState {
+			removeDaemonStateIfOwned(s.statePath, d.pid)
+		}
 	}()
 
 	signal.Notify(d.sig, os.Interrupt, syscall.SIGTERM, syscall.SIGUSR1, syscall.SIGUSR2)
 	defer signal.Stop(d.sig)
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(d.envReloadInterval())
 	defer ticker.Stop()
+	hbTicker := time.NewTicker(d.heartbeatInterval())
+	defer hbTicker.Stop()
 
 	if err := s.startWorker(); err != nil {
-		debug.Erro("app[%s] start worker error: %s", d.name, err)
+		d.logError("app[%s] start worker error: %s", d.name, err)
 		if errors.Is(err, errPidFileWrite) {
 			return err
 		}
-		s.scheduleRestart(backoffAfterExit(0, 0, s.healthyUptime, s.restartInitial, s.restartMax))
+		s.scheduleRestart(s.restartDelay(0, 0))
 	}
 
-	return s.loop(ticker)
+	return s.loop(ticker, hbTicker)
 }
 
-func (s *daemonSupervisor) loop(ticker *time.Ticker) error {
+func (s *daemonSupervisor) loop(ticker, hbTicker *time.Ticker) error {
 	d := s.d
 	for {
 		var restartC <-chan time.Time
@@ -126,7 +146,13 @@ func (s *daemonSupervisor) loop(ticker *time.Ticker) error {
 				return nil
 			}
 		case err := <-s.workerDone:
-			s.onWorkerExit(err)
+			if s.onWorkerExit(err) {
+				return s.stopErr
+			}
+		case msg := <-s.controlMsg:
+			s.handleControlMessage(msg)
+		case <-hbTicker.C:
+			s.checkHeartbeat()
 		case <-restartC:
 			s.clearRestartTimer()
 			if err := s.startWorker(); err != nil {
@@ -137,20 +163,23 @@ func (s *daemonSupervisor) loop(ticker *time.Ticker) error {
 }
 
 func (s *daemonSupervisor) handleRestartError(err error) error {
-	debug.Erro("app[%s] restart worker error: %s", s.d.name, err)
+	s.d.logError("app[%s] restart worker error: %s", s.d.name, err)
 	if errors.Is(err, errPidFileWrite) {
 		return err
 	}
 
-	delay := backoffAfterExit(s.backoff, 0, s.healthyUptime, s.restartInitial, s.restartMax)
-	s.scheduleRestart(delay)
+	s.scheduleRestart(s.restartDelay(s.backoff, 0))
 	return nil
 }
 
 func (s *daemonSupervisor) initState() {
 	s.state = DaemonState{
+		SchemaVersion: daemonStateSchemaVersion,
 		AppName:       s.d.name,
 		SupervisorPid: s.d.pid,
+		Status:        "starting",
+		Ready:         false,
+		Healthy:       false,
 		RestartCount:  0,
 	}
 	s.persistState()
@@ -162,7 +191,7 @@ func (s *daemonSupervisor) persistState() {
 	}
 
 	if err := writeDaemonState(s.statePath, &s.state); err != nil {
-		debug.Warn("app[%s] write daemon state[%s] error: %s", s.d.name, s.statePath, err)
+		s.d.logWarn("app[%s] write daemon state[%s] error: %s", s.d.name, s.statePath, err)
 	}
 }
 
@@ -170,15 +199,17 @@ func (s *daemonSupervisor) startWorker() error {
 	d := s.d
 	cmd, err := d.startChildProcess()
 	if err != nil {
+		s.state.Status = "backoff"
 		s.state.WorkerPid = 0
 		s.persistState()
 		return err
 	}
 
 	pid := cmd.Process.Pid
-	if err := writePidFile(d.pidFile, pidRecord{supervisor: d.pid, worker: pid}); err != nil {
+	if err := writePidFile(d.pidFile, newPidRecord(d.pid, pid)); err != nil {
 		_ = signalProcess(pid, syscall.SIGKILL, true)
 		d.setChildPid(0)
+		s.state.Status = "backoff"
 		s.state.WorkerPid = 0
 		s.persistState()
 		return fmt.Errorf("%w: %s", errPidFileWrite, err)
@@ -186,66 +217,26 @@ func (s *daemonSupervisor) startWorker() error {
 
 	done := make(chan error, 1)
 	s.workerDone = done
-	s.startedAt = time.Now()
+	now := time.Now()
+	s.startedAt = now
+	s.lastHeartbeat = now
+	s.heartbeatTimedOut = false
+	s.pendingExitReason = ""
+	s.state.Status = "running"
 	s.state.WorkerPid = pid
-	s.state.LastStartedAt = s.startedAt.UTC()
+	s.state.LastStartedAt = now.UTC()
+	s.state.Ready = false
+	s.state.Healthy = false
+	s.state.LastReadyError = ""
+	s.state.LastHealthError = ""
+	s.state.LastHeartbeatAt = now.UTC()
 	s.persistState()
 	go func() {
 		done <- cmd.Wait()
 	}()
 
-	debug.Info("app[%s] worker[%d] started", d.name, pid)
+	d.logInfo("app[%s] worker[%d] started", d.name, pid)
 	return nil
-}
-
-func (s *daemonSupervisor) onWorkerExit(exitErr error) {
-	d := s.d
-	if exitErr != nil {
-		debug.Erro("app[%s] worker exited: %s", d.name, exitErr)
-	} else {
-		debug.Warn("app[%s] worker exited unexpectedly", d.name)
-	}
-
-	s.workerDone = nil
-	d.setChildPid(0)
-	if err := writePidFile(d.pidFile, pidRecord{supervisor: d.pid}); err != nil {
-		debug.Erro("app[%s] update pid file[%s] error: %s", d.name, d.pidFile, err)
-	}
-
-	s.state.WorkerPid = 0
-	s.state.RestartCount++
-	s.state.LastExitAt = time.Now().UTC()
-	if exitErr == nil {
-		s.state.LastExitError = "worker exited cleanly"
-	} else {
-		s.state.LastExitError = exitErr.Error()
-	}
-	s.persistState()
-
-	uptime := time.Since(s.startedAt)
-	delay := backoffAfterExit(s.backoff, uptime, s.healthyUptime, s.restartInitial, s.restartMax)
-	s.scheduleRestart(delay)
-}
-
-func (s *daemonSupervisor) scheduleRestart(delay time.Duration) {
-	s.backoff = delay
-	s.clearRestartTimer()
-	debug.Warn("app[%s] restart worker after %s", s.d.name, delay)
-	s.restartTimer = time.NewTimer(delay)
-}
-
-func (s *daemonSupervisor) clearRestartTimer() {
-	if s.restartTimer == nil {
-		return
-	}
-
-	if !s.restartTimer.Stop() {
-		select {
-		case <-s.restartTimer.C:
-		default:
-		}
-	}
-	s.restartTimer = nil
 }
 
 func (s *daemonSupervisor) stopWorker() {
@@ -260,7 +251,7 @@ func (s *daemonSupervisor) stopWorker() {
 	}
 
 	if err := signalProcess(pid, syscall.SIGTERM, true); err != nil {
-		debug.Warn("app[%s] SIGTERM worker[%d] error: %s", s.d.name, pid, err)
+		s.d.logWarn("app[%s] SIGTERM worker[%d] error: %s", s.d.name, pid, err)
 	}
 
 	if done != nil && waitChan(done, s.shutdownTimeout) {
@@ -268,9 +259,9 @@ func (s *daemonSupervisor) stopWorker() {
 		return
 	}
 
-	debug.Warn("app[%s] worker[%d] not stopped in %s, sending SIGKILL", s.d.name, pid, s.shutdownTimeout)
+	s.d.logWarn("app[%s] worker[%d] not stopped in %s, sending SIGKILL", s.d.name, pid, s.shutdownTimeout)
 	if err := signalProcess(pid, syscall.SIGKILL, true); err != nil {
-		debug.Erro("app[%s] SIGKILL worker[%d] error: %s", s.d.name, pid, err)
+		s.d.logError("app[%s] SIGKILL worker[%d] error: %s", s.d.name, pid, err)
 	}
 
 	if done != nil {
@@ -280,10 +271,11 @@ func (s *daemonSupervisor) stopWorker() {
 }
 
 func (s *daemonSupervisor) markWorkerStopped() {
-	if s.state.WorkerPid == 0 {
+	if s.keepState || s.state.Status == "stopped" || s.state.Status == "crash-loop" {
 		return
 	}
 
+	s.state.Status = "stopping"
 	s.state.WorkerPid = 0
 	s.persistState()
 }
@@ -308,7 +300,7 @@ func (s *daemonSupervisor) forwardOrReload(sig syscall.Signal) {
 	pid := s.d.getChildPid()
 	if pid > 0 {
 		if err := signalProcess(pid, sig, false); err != nil {
-			debug.Erro("app[%s] signal[%s] to worker[%d] error: %s", s.d.name, sig, pid, err)
+			s.d.logError("app[%s] signal[%s] to worker[%d] error: %s", s.d.name, sig, pid, err)
 		}
 		return
 	}

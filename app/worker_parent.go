@@ -3,8 +3,6 @@ package app
 import (
 	"os"
 	"time"
-
-	"github.com/kovey/debug-go/debug"
 )
 
 var (
@@ -25,7 +23,7 @@ func (d *Daemon) watchParent() {
 		return
 	}
 
-	ticker := time.NewTicker(workerParentPollInterval)
+	ticker := time.NewTicker(d.parentPollInterval())
 	defer ticker.Stop()
 
 	for {
@@ -34,7 +32,7 @@ func (d *Daemon) watchParent() {
 			return
 		case <-ticker.C:
 			if current := getParentPid(); current != parent {
-				debug.Warn("app[%s] parent pid changed from %d to %d, exiting", d.name, parent, current)
+				d.logWarn("app[%s] parent pid changed from %d to %d, exiting", d.name, parent, current)
 				d.setChildRunErr(Err_App_Parent_Exited)
 				d.term()
 				return

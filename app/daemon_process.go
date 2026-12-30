@@ -10,10 +10,8 @@ import (
 	"time"
 
 	"github.com/kovey/cli-go/env"
-	"github.com/kovey/cli-go/gui"
 	"github.com/kovey/cli-go/util"
 	"github.com/kovey/debug-go/debug"
-	"github.com/kovey/debug-go/run"
 )
 
 const (
@@ -58,7 +56,7 @@ func daemonStartPrecheck(name, pidFile string) error {
 		return err
 	}
 
-	debug.Warn("app[%s] removed stale pid file[%s]", name, pidFile)
+	defaultLogger.Warn("app[%s] removed stale pid file[%s]", name, pidFile)
 	return nil
 }
 
@@ -75,48 +73,14 @@ func daemonPrecheckReadError(name, pidFile string, err error) error {
 		return err
 	}
 
-	debug.Warn("app[%s] removed corrupt pid file[%s]", name, pidFile)
+	defaultLogger.Warn("app[%s] removed corrupt pid file[%s]", name, pidFile)
 	return nil
 }
 
-func (d *Daemon) runService() {
-	defer d.wait.Done()
-	defer d.term()
-	defer d.serv.AsyncLogClose(d)
-	defer func() {
-		err := recover()
-		debug.Info("app[%s] total run time: [%s]", d.name, GetFormatRunTime())
-		if !run.Panic(err) {
-			return
-		}
-
-		d.setChildRunErr(Err_App_Run)
-		d.serv.Panic(d)
-	}()
-
-	startTime = time.Now()
-	applyDebugEnv()
-	d.serv.AsyncLog(d)
-
-	if err := d.serv.Init(d); err != nil {
-		debug.Erro("run app[%s] init error: %s", d.name, err)
-		d.setChildRunErr(Err_App_Init)
-		return
-	}
-
-	d.checkReady()
-
-	if err := d.serv.Run(d); err != nil {
-		if d.showUsage {
-			d.serv.Usage()
-		}
-
-		d.setChildRunErr(err)
-		debug.Erro("run app[%s] error: %s", d.name, err)
-	}
-}
-
 func (d *Daemon) runApp() error {
+	if d.isBackground {
+		_ = d.startControlClient()
+	}
 	d.wait.Add(1)
 	go d.runService()
 	if d.isBackground {
@@ -134,14 +98,14 @@ func (d *Daemon) runApp() error {
 
 func (d *Daemon) startDaemon() error {
 	if err := daemonStartPrecheck(d.name, d.resolvePidFile()); err != nil {
-		debug.Erro(err.Error())
-		gui.PrintlnFailure("app[%s] started", d.name)
+		d.logError(err.Error())
+		d.printlnFailure("app[%s] started", d.name)
 		return err
 	}
 
 	if err := d.doRun(); err != nil {
-		debug.Erro("run background process error: %s", err)
-		gui.PrintlnFailure("app[%s] started", d.name)
+		d.logError("run background process error: %s", err)
+		d.printlnFailure("app[%s] started", d.name)
 		return err
 	}
 
@@ -159,12 +123,12 @@ func (d *Daemon) waitDaemonStarted() error {
 		exited <- cmd.Wait()
 	}()
 
-	ticker := time.NewTicker(daemonStartTicker)
+	ticker := time.NewTicker(d.startPollInterval())
 	defer ticker.Stop()
-	timeout := time.NewTimer(daemonStartTimeout)
+	timeout := time.NewTimer(d.startTimeout())
 	defer timeout.Stop()
 
-	fmt.Print("starting.")
+	fmt.Fprint(d.outWriter(), "starting.")
 	ticks := 0
 	for {
 		select {
@@ -175,7 +139,7 @@ func (d *Daemon) waitDaemonStarted() error {
 		case <-ticker.C:
 			ticks++
 			if ticks%daemonStartDotTicks == 0 {
-				fmt.Print(".")
+				fmt.Fprint(d.outWriter(), ".")
 			}
 
 			rec, err := readPidFile(d.resolvePidFile())
@@ -183,8 +147,13 @@ func (d *Daemon) waitDaemonStarted() error {
 				continue
 			}
 
-			fmt.Println(".")
-			gui.PrintlnOk("pid[%d] of app[%s] started", rec.supervisor, d.name)
+			state, err := LoadDaemonState(d.resolvePidFile())
+			if err != nil || !state.Ready {
+				continue
+			}
+
+			fmt.Fprintln(d.outWriter(), ".")
+			d.printlnOk("pid[%d] of app[%s] started", rec.supervisor, d.name)
 			return nil
 		}
 	}
@@ -192,8 +161,8 @@ func (d *Daemon) waitDaemonStarted() error {
 
 func (d *Daemon) daemonStartTimeoutError(cmd *exec.Cmd, exited <-chan error) error {
 	d.cleanupStartTimeout(cmd, exited)
-	gui.PrintlnFailure("app[%s] started", d.name)
-	return fmt.Errorf("app[%s] start timeout after %s", d.name, daemonStartTimeout)
+	d.printlnFailure("app[%s] started", d.name)
+	return fmt.Errorf("app[%s] start timeout after %s: readiness not confirmed", d.name, d.startTimeout())
 }
 
 func (d *Daemon) cleanupStartTimeout(cmd *exec.Cmd, exited <-chan error) {
@@ -201,7 +170,7 @@ func (d *Daemon) cleanupStartTimeout(cmd *exec.Cmd, exited <-chan error) {
 	pidFile := d.resolvePidFile()
 	rec, _ := readPidFile(pidFile)
 	if err := signalProcess(pid, syscall.SIGTERM, true); err != nil {
-		debug.Warn("app[%s] SIGTERM start process[%d] error: %s", d.name, pid, err)
+		d.logWarn("app[%s] SIGTERM start process[%d] error: %s", d.name, pid, err)
 	}
 
 	if !waitChan(exited, daemonStartKillWait) {
@@ -211,12 +180,12 @@ func (d *Daemon) cleanupStartTimeout(cmd *exec.Cmd, exited <-chan error) {
 			}
 
 			if err := signalProcess(livePid, syscall.SIGKILL, true); err != nil {
-				debug.Warn("app[%s] SIGKILL worker[%d] error: %s", d.name, livePid, err)
+				d.logWarn("app[%s] SIGKILL worker[%d] error: %s", d.name, livePid, err)
 			}
 		}
 
 		if err := signalProcess(pid, syscall.SIGKILL, true); err != nil {
-			debug.Warn("app[%s] SIGKILL start process[%d] error: %s", d.name, pid, err)
+			d.logWarn("app[%s] SIGKILL start process[%d] error: %s", d.name, pid, err)
 		}
 
 		waitChan(exited, daemonStartKillWait)
@@ -238,7 +207,7 @@ func waitChan(ch <-chan error, timeout time.Duration) bool {
 }
 
 func (d *Daemon) daemonStartError(err error) error {
-	gui.PrintlnFailure("app[%s] started", d.name)
+	d.printlnFailure("app[%s] started", d.name)
 	if err == nil {
 		return fmt.Errorf("app[%s] exited immediately", d.name)
 	}
@@ -248,6 +217,9 @@ func (d *Daemon) daemonStartError(err error) error {
 
 func (d *Daemon) startChildProcess() (*exec.Cmd, error) {
 	childEnv := append(os.Environ(), fmt.Sprintf("%s=%t", Ko_Cli_Daemon_Background, true))
+	if sock := d.getControlSocket(); sock != "" {
+		childEnv = append(childEnv, fmt.Sprintf("%s=%s", koControlSocketEnv, sock))
+	}
 	cmd := &exec.Cmd{
 		Path:        util.ExecFilePath(),
 		Args:        d.args,
@@ -274,12 +246,8 @@ func (d *Daemon) doRun() error {
 }
 
 func (d *Daemon) runWithDaemon(commands ...string) error {
-	if f := commandLine.Get(append(commands, Ko_Command_Daemon)...); f == nil || !f.has {
-		err := d.runApp()
-		if d.isBackground && err != nil {
-			os.Exit(1)
-		}
-		return err
+	if f := d.getCmdLine().Get(append(commands, Ko_Command_Daemon)...); f == nil || !f.has {
+		return d.runApp()
 	}
 
 	d.pidFile = d.serv.PidFile(d)
@@ -293,9 +261,9 @@ func (d *Daemon) runWithDaemon(commands ...string) error {
 func (d *Daemon) listen() {
 	signal.Notify(d.sig, os.Interrupt, syscall.SIGTERM, syscall.SIGUSR2, syscall.SIGUSR1)
 	defer signal.Stop(d.sig)
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(d.envReloadInterval())
 	defer ticker.Stop()
-	healthTicker := time.NewTicker(daemonHealthCheckInterval)
+	healthTicker := time.NewTicker(d.healthCheckInterval())
 	defer healthTicker.Stop()
 
 	for {
@@ -305,7 +273,9 @@ func (d *Daemon) listen() {
 		case now := <-ticker.C:
 			loadEnv(now)
 		case <-healthTicker.C:
-			if d.checkServiceCallbacks() {
+			exited := d.checkServiceCallbacks()
+			d.sendControlStatus()
+			if exited {
 				return
 			}
 		case s := <-d.sig:
@@ -343,10 +313,10 @@ func (d *Daemon) reloadServ() {
 	}
 
 	if err := d.serv.Reload(d); err != nil {
-		debug.Erro("app[%s] reload failure, error: %s", d.name, err)
-		gui.PrintlnFailure("app[%s] reloaded", d.name)
+		d.logError("app[%s] reload failure, error: %s", d.name, err)
+		d.printlnFailure("app[%s] reloaded", d.name)
 		return
 	}
 
-	gui.PrintlnOk("app[%s] reloaded", d.name)
+	d.printlnOk("app[%s] reloaded", d.name)
 }

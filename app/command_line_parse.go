@@ -1,33 +1,52 @@
 package app
 
 import (
+	"errors"
 	"fmt"
-	"os"
 	"strings"
-
-	"github.com/kovey/debug-go/debug"
 )
 
-func (c *CommandLine) Parse(args []string) {
+func (c *CommandLine) Parse(args []string) error {
+	return c.ParseE(args)
+}
+
+func (c *CommandLine) ParseE(args []string) error {
 	if c.isParsed {
-		return
+		return nil
 	}
 
 	c.args = args
 	c.isParsed = true
 	for {
 		end, err := c.parseOne()
-		if err != nil {
-			debug.Erro(err.Error())
-			Usage()
-			os.Exit(1)
-			return
+		if err == nil {
+			if end {
+				return c.finishParse()
+			}
+			continue
 		}
 
-		if end {
-			break
-		}
+		return c.parseError(err)
 	}
+}
+
+func (c *CommandLine) finishParse() error {
+	if !c.hasHelp() {
+		return nil
+	}
+
+	c.Help()
+	return ErrHelpRequested
+}
+
+func (c *CommandLine) parseError(err error) error {
+	if errors.Is(err, ErrHelpRequested) {
+		return ErrHelpRequested
+	}
+
+	defaultLogger.Error(err.Error())
+	c.printUsage()
+	return fmt.Errorf("parse command line error: %w", err)
 }
 
 func (c *CommandLine) findFlag(name string) *Flag {
@@ -46,8 +65,8 @@ func (c *CommandLine) parseShort() (bool, error) {
 	}
 
 	if name == "h" || name == "help" {
-		Usage()
-		os.Exit(0)
+		c.printUsage()
+		return false, ErrHelpRequested
 	}
 
 	flag := c.findFlag(name)
@@ -80,8 +99,8 @@ func (c *CommandLine) parseShort() (bool, error) {
 func (c *CommandLine) parseLong() (bool, error) {
 	arg := strings.TrimLeft(c.args[0], "-")
 	if arg == "h" || arg == "help" {
-		Usage()
-		os.Exit(0)
+		c.printUsage()
+		return false, ErrHelpRequested
 	}
 
 	if !strings.Contains(arg, "=") {

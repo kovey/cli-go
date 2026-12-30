@@ -37,10 +37,30 @@ jobs:
         run: go mod download
 
       - name: Run go vet
-        run: go vet ./app/ ./env/ ./gui/ ./util/
+        run: go vet ./...
 
       - name: Run tests
-        run: go test ./app/ ./env/ ./gui/ ./util/ -v -cover -coverprofile=coverage.out
+        run: go test ./... -v -cover -coverprofile=coverage.out
+
+      - name: Run tests with race detector
+        run: go test ./... -race -count=1
 
       - name: Show coverage
         run: go tool cover -func=coverage.out
+
+      - name: Check coverage threshold
+        run: |
+          total=$(go tool cover -func=coverage.out | tail -n 1 | awk '{print $3}' | tr -d '%')
+          echo "Total coverage: ${total}%"
+          awk -v total="$total" 'BEGIN { if (total + 0 < 70) { printf "Coverage %.1f%% is below the 70%% threshold\n", total; exit 1 } }'
+
+      - name: Build examples
+        run: |
+          (cd examples/01-basic && go build ./...)
+          (cd examples/02-daemon && go build ./...)
+
+      - name: Run daemon example E2E tests
+        run: |
+          cd examples/02-daemon
+          go mod download
+          go test ./... -count=1

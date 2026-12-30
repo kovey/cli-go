@@ -26,6 +26,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/kovey/cli-go/app"
 	"github.com/kovey/debug-go/debug"
@@ -121,5 +122,6 @@ func main() {
 	// Run the application (parses args, calls Flag→Init→Run)
 	if err := cli.Run(); err != nil {
 		debug.Erro("application error: %s", err)
+		os.Exit(1)
 	}
 }

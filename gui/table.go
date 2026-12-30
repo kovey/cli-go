@@ -2,6 +2,8 @@ package gui
 
 import (
 	"fmt"
+	"io"
+	"os"
 
 	"github.com/kovey/debug-go/color"
 )
@@ -91,10 +93,17 @@ func (t *Table) adjust() {
 }
 
 func (t *Table) Show() {
+	t.ShowTo(os.Stdout)
+}
+
+func (t *Table) ShowTo(w io.Writer) {
+	if w == nil {
+		w = os.Stdout
+	}
 	t.adjust()
 	for _, r := range t.rows {
-		fmt.Printf("%s\n%s\n%s", r.UpBorder(), r.Text(), r.DownBorder())
+		fmt.Fprintf(w, "%s\n%s\n%s", r.UpBorder(), r.Text(), r.DownBorder())
 	}
 
-	fmt.Println("")
+	fmt.Fprintln(w)
 }

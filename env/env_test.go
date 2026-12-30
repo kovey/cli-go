@@ -211,31 +211,25 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
-	t.Run("invalid format stops parsing", func(t *testing.T) {
+	t.Run("invalid format is atomic", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, ".env.test")
 		content := "VALID_KEY=valid_value\nINVALID_LINE\nAFTER_KEY=should_not_be_set\n"
 		writeTempEnv(t, filePath, content)
 
-		err := Load(filePath)
-		if err == nil {
+		if err := Load(filePath); err == nil {
 			t.Fatal("expected error for invalid format, got nil")
 		}
 
-		// VALID_KEY should have been set before the error
-		val, ok := os.LookupEnv("VALID_KEY")
-		if !ok {
-			t.Fatal("VALID_KEY should have been set before error line")
+		// Atomic parsing: no key from the file may be applied on error.
+		if val, ok := os.LookupEnv("VALID_KEY"); ok {
+			os.Unsetenv("VALID_KEY")
+			t.Fatalf("VALID_KEY should NOT be set on parse error, got '%s'", val)
 		}
-		if val != "valid_value" {
-			t.Errorf("expected 'valid_value', got '%s'", val)
-		}
-		os.Unsetenv("VALID_KEY")
 
-		// AFTER_KEY should NOT be set (parsing stopped)
-		_, ok = os.LookupEnv("AFTER_KEY")
-		if ok {
-			t.Fatal("AFTER_KEY should NOT be set (parsing stopped at error)")
+		if val, ok := os.LookupEnv("AFTER_KEY"); ok {
+			os.Unsetenv("AFTER_KEY")
+			t.Fatalf("AFTER_KEY should NOT be set on parse error, got '%s'", val)
 		}
 	})
 

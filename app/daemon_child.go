@@ -34,6 +34,7 @@ func (d *Daemon) invokeWithBackoff(backoff *time.Duration, maxBackoff time.Durat
 
 func (d *Daemon) runChildLoop(call func(a AppInterface)) {
 	defer d.wait.Done()
+	defer d.childWG.Done()
 	backoff := 5 * time.Second
 	maxBackoff := 60 * time.Second
 	for {
@@ -50,5 +51,6 @@ func (d *Daemon) runChildLoop(call func(a AppInterface)) {
 
 func (d *Daemon) RunChild(call func(a AppInterface)) {
 	d.wait.Add(1)
+	d.childWG.Add(1)
 	go d.runChildLoop(call)
 }

@@ -7,20 +7,27 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	"github.com/kovey/debug-go/debug"
 )
+
+const daemonStateSchemaVersion = 2
 
 // DaemonState is the persisted runtime state of a daemon supervisor.
 type DaemonState struct {
-	AppName       string    `json:"app_name"`
-	SupervisorPid int       `json:"supervisor_pid"`
-	WorkerPid     int       `json:"worker_pid"`
-	RestartCount  uint64    `json:"restart_count"`
-	LastExitError string    `json:"last_exit_error,omitempty"`
-	LastExitAt    time.Time `json:"last_exit_at,omitempty"`
-	LastStartedAt time.Time `json:"last_started_at,omitempty"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	SchemaVersion   int       `json:"schema_version"`
+	AppName         string    `json:"app_name"`
+	SupervisorPid   int       `json:"supervisor_pid"`
+	WorkerPid       int       `json:"worker_pid"`
+	Status          string    `json:"status"`
+	Ready           bool      `json:"ready"`
+	Healthy         bool      `json:"healthy"`
+	RestartCount    uint64    `json:"restart_count"`
+	LastReadyError  string    `json:"last_ready_error,omitempty"`
+	LastHealthError string    `json:"last_health_error,omitempty"`
+	LastExitError   string    `json:"last_exit_error,omitempty"`
+	LastExitAt      time.Time `json:"last_exit_at,omitempty"`
+	LastStartedAt   time.Time `json:"last_started_at,omitempty"`
+	LastHeartbeatAt time.Time `json:"last_heartbeat_at,omitempty"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 func daemonStatePath(pidFile string) string {
@@ -36,6 +43,7 @@ func writeDaemonState(path string, state *DaemonState) error {
 		return errors.New("daemon state is nil")
 	}
 
+	state.SchemaVersion = daemonStateSchemaVersion
 	state.UpdatedAt = time.Now().UTC()
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
@@ -77,6 +85,10 @@ func LoadDaemonState(pidFile string) (*DaemonState, error) {
 		return nil, fmt.Errorf("parse daemon state: %w", err)
 	}
 
+	if state.SchemaVersion < 0 || state.SchemaVersion > daemonStateSchemaVersion {
+		return nil, fmt.Errorf("unsupported daemon state schema_version[%d]", state.SchemaVersion)
+	}
+
 	if state.SupervisorPid <= 0 {
 		return nil, fmt.Errorf("invalid daemon state: supervisor_pid[%d]", state.SupervisorPid)
 	}
@@ -99,14 +111,14 @@ func removeDaemonStateIfOwned(path string, owner int) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			debug.Warn("read daemon state[%s] error: %s", path, err)
+			defaultLogger.Warn("read daemon state[%s] error: %s", path, err)
 		}
 		return
 	}
 
 	var state DaemonState
 	if err := json.Unmarshal(data, &state); err != nil {
-		debug.Warn("parse daemon state[%s] error: %s", path, err)
+		defaultLogger.Warn("parse daemon state[%s] error: %s", path, err)
 		return
 	}
 
@@ -115,6 +127,6 @@ func removeDaemonStateIfOwned(path string, owner int) {
 	}
 
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		debug.Warn("remove daemon state[%s] error: %s", path, err)
+		defaultLogger.Warn("remove daemon state[%s] error: %s", path, err)
 	}
 }

@@ -180,13 +180,17 @@ func TestServiceStatusNilServ(t *testing.T) {
 func TestServiceStatusBareServNoCallbacks(t *testing.T) {
 	d := NewDaemon("test-health-bare")
 	d.serv = &bareServ{}
+	d.healthFails = 2
 
 	if d.checkServiceCallbacks() {
 		t.Fatal("service without callbacks must not request exit")
 	}
 	st := d.ServiceStatus()
-	if st.Ready || st.Healthy || st.LastReadyError != "" || st.LastHealthError != "" || !st.CheckedAt.IsZero() {
+	if !st.Ready || !st.Healthy || st.LastReadyError != "" || st.LastHealthError != "" || st.CheckedAt.IsZero() {
 		t.Fatalf("unexpected status for callback-less service: %+v", st)
+	}
+	if d.healthFails != 0 {
+		t.Fatalf("healthFails = %d, want 0 for callback-less service", d.healthFails)
 	}
 }
 

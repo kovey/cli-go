@@ -24,4 +24,6 @@ var (
 	Err_App_Process_Exit_Unexpected = errors.New("app run process exit unexpected")
 	Err_App_Unhealthy               = errors.New("app unhealthy: health check failed")
 	Err_App_Parent_Exited           = errors.New("app parent exited")
+	Err_App_CrashLoop               = errors.New("app worker crash loop")
+	ErrAppCrashLoop                 = Err_App_CrashLoop
 )

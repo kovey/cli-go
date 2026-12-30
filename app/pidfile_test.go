@@ -57,8 +57,18 @@ func TestPidFileWriteReadAtomicAndPerms(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readPidFile supervisor-only error: %v", err)
 	}
-	if rec.supervisor != 303 || rec.worker != 0 {
-		t.Fatalf("supervisor-only record = %+v, want 303/0", rec)
+	if rec.supervisor != 303 || rec.worker != 0 || rec.supervisorSid != 0 || rec.workerSid != 0 {
+		t.Fatalf("supervisor-only record = %+v, want 303/0 zero sids", rec)
+	}
+	if err := writePidFile(path, pidRecord{supervisor: 303, supervisorSid: 404}); err != nil {
+		t.Fatalf("writePidFile sid record error: %v", err)
+	}
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "303-0-404-0" {
+		t.Fatalf("sid pid file content = %q, want 303-0-404-0", string(data))
 	}
 }
 
@@ -69,6 +79,8 @@ func TestPidFileReadFormats(t *testing.T) {
 		content string
 		super   int
 		worker  int
+		supSid  int
+		wSid    int
 	}{
 		{name: "legacy newline", content: "123\n", super: 123, worker: 0},
 		{name: "legacy plain", content: "123", super: 123, worker: 0},
@@ -76,6 +88,10 @@ func TestPidFileReadFormats(t *testing.T) {
 		{name: "pair", content: "123-456", super: 123, worker: 456},
 		{name: "pair spaces", content: " 123-456 \r\n", super: 123, worker: 456},
 		{name: "pair zero worker", content: "123-0", super: 123, worker: 0},
+		{name: "quad sids", content: "123-456-789-1011", super: 123, worker: 456, supSid: 789, wSid: 1011},
+		{name: "quad worker zero", content: "123-0-456-0", super: 123, worker: 0, supSid: 456, wSid: 0},
+		{name: "quad zero sids", content: "123-456-0-0", super: 123, worker: 456, supSid: 0, wSid: 0},
+		{name: "quad spaces", content: " 123-456-789-1011 \n", super: 123, worker: 456, supSid: 789, wSid: 1011},
 	}
 
 	for _, tc := range cases {
@@ -88,8 +104,10 @@ func TestPidFileReadFormats(t *testing.T) {
 			if err != nil {
 				t.Fatalf("readPidFile(%q) error: %v", tc.content, err)
 			}
-			if rec.supervisor != tc.super || rec.worker != tc.worker {
-				t.Fatalf("readPidFile(%q) = %+v, want %d/%d", tc.content, rec, tc.super, tc.worker)
+			if rec.supervisor != tc.super || rec.worker != tc.worker ||
+				rec.supervisorSid != tc.supSid || rec.workerSid != tc.wSid {
+				t.Fatalf("readPidFile(%q) = %+v, want %d/%d sid %d/%d",
+					tc.content, rec, tc.super, tc.worker, tc.supSid, tc.wSid)
 			}
 		})
 	}
@@ -102,8 +120,12 @@ func TestPidFileReadInvalid(t *testing.T) {
 		"   \n",
 		"not-a-pid",
 		"1-2-3",
-		"0-1",
+		"1-2-3-4-5",
+		"123-456--1-0",
+		"123-456-789--1",
+		"123-456-789-",
 		"0",
+		"0-1",
 		"123-",
 		"-123",
 		"123--456",
@@ -151,8 +173,16 @@ func TestPidFileAcquireExclusive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != fmt.Sprintf("%d-0", pid) {
-		t.Fatalf("acquired content = %q, want %d-0", string(data), pid)
+	want := formatPidRecord(newPidRecord(pid, 0))
+	if string(data) != want {
+		t.Fatalf("acquired content = %q, want %q", string(data), want)
+	}
+	rec, err := readPidFile(path)
+	if err != nil {
+		t.Fatalf("read acquired pid file error: %v", err)
+	}
+	if rec.supervisor != pid || rec.worker != 0 || rec.supervisorSid != processSessionID(pid) {
+		t.Fatalf("acquired record = %+v, want supervisor=%d sid=%d", rec, pid, processSessionID(pid))
 	}
 
 	if err := acquirePidFile(path, pid+1); err == nil || !strings.Contains(err.Error(), "running") {

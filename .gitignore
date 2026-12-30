@@ -8,6 +8,7 @@ logs*
 # Example binaries
 examples/*/mydaemon
 examples/*/basic
+examples/*/daemon
 # Coverage
 coverage/
 coverage.out

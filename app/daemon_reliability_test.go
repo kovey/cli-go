@@ -43,6 +43,9 @@ func TestHelperProcess(t *testing.T) {
 	case "exit1":
 		time.Sleep(50 * time.Millisecond)
 		os.Exit(1)
+	case "exit0":
+		time.Sleep(50 * time.Millisecond)
+		os.Exit(0)
 	case "sleep":
 		writeHelperReady()
 		time.Sleep(30 * time.Second)

@@ -75,16 +75,17 @@ func (s *DaemonService) Init(a app.AppInterface) error {
 func (s *DaemonService) Run(a app.AppInterface) error {
 	debug.Info("[%s] daemon started, pid=%d", a.Name(), os.Getpid())
 
-	// Simulate a long-running daemon loop
+	timer := time.NewTimer(time.Second)
+	defer timer.Stop()
 	for {
 		select {
 		case <-a.Context().Done():
 			debug.Info("[%s] shutting down gracefully...", a.Name())
 			return nil
-		default:
+		case <-timer.C:
 			s.counter++
 			debug.Info("[%s] heartbeat #%d", a.Name(), s.counter)
-			time.Sleep(time.Duration(s.counter) * time.Second)
+			timer.Reset(time.Second)
 		}
 	}
 }

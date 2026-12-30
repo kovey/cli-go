@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,14 +34,21 @@ func TestDaemonStateWriteLoadFields(t *testing.T) {
 
 	exitAt := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
 	startedAt := time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Second)
+	heartbeatAt := time.Now().UTC().Add(-3 * time.Second).Truncate(time.Second)
 	st := &DaemonState{
-		AppName:       "demo",
-		SupervisorPid: 4321,
-		WorkerPid:     4322,
-		RestartCount:  2,
-		LastExitError: "exit status 1",
-		LastExitAt:    exitAt,
-		LastStartedAt: startedAt,
+		AppName:         "demo",
+		SupervisorPid:   4321,
+		WorkerPid:       4322,
+		Status:          "running",
+		Ready:           true,
+		Healthy:         true,
+		RestartCount:    2,
+		LastReadyError:  "warming",
+		LastHealthError: "db slow",
+		LastExitError:   "exit status 1",
+		LastExitAt:      exitAt,
+		LastStartedAt:   startedAt,
+		LastHeartbeatAt: heartbeatAt,
 	}
 
 	if err := writeDaemonState(path, st); err != nil {
@@ -64,8 +72,10 @@ func TestDaemonStateWriteLoadFields(t *testing.T) {
 		t.Fatalf("state file is not valid JSON: %v", err)
 	}
 	for _, key := range []string{
-		"app_name", "supervisor_pid", "worker_pid", "restart_count",
-		"last_exit_error", "last_exit_at", "last_started_at", "updated_at",
+		"schema_version", "app_name", "supervisor_pid", "worker_pid",
+		"status", "ready", "healthy", "restart_count",
+		"last_ready_error", "last_health_error", "last_exit_error",
+		"last_exit_at", "last_started_at", "last_heartbeat_at", "updated_at",
 	} {
 		if _, ok := fields[key]; !ok {
 			t.Fatalf("state file missing key %q", key)
@@ -75,6 +85,21 @@ func TestDaemonStateWriteLoadFields(t *testing.T) {
 	loaded, err := LoadDaemonState(pidFile)
 	if err != nil {
 		t.Fatalf("LoadDaemonState error: %v", err)
+	}
+	if daemonStateSchemaVersion != 2 {
+		t.Fatalf("daemonStateSchemaVersion = %d, want 2", daemonStateSchemaVersion)
+	}
+	if loaded.SchemaVersion != daemonStateSchemaVersion {
+		t.Fatalf("SchemaVersion = %d, want %d", loaded.SchemaVersion, daemonStateSchemaVersion)
+	}
+	if loaded.Status != "running" || !loaded.Ready || !loaded.Healthy {
+		t.Fatalf("loaded lifecycle state mismatch: %+v", loaded)
+	}
+	if loaded.LastHealthError != "db slow" || loaded.LastReadyError != "warming" {
+		t.Fatalf("loaded health/ready error mismatch: %+v", loaded)
+	}
+	if !loaded.LastHeartbeatAt.Equal(heartbeatAt) {
+		t.Fatalf("LastHeartbeatAt mismatch: %+v", loaded)
 	}
 	if loaded.AppName != "demo" || loaded.SupervisorPid != 4321 || loaded.WorkerPid != 4322 || loaded.RestartCount != 2 {
 		t.Fatalf("loaded state mismatch: %+v", loaded)
@@ -144,6 +169,34 @@ func TestLoadDaemonStateErrors(t *testing.T) {
 	}
 	if _, err := LoadDaemonState(negPid); err == nil {
 		t.Fatal("LoadDaemonState with negative supervisor_pid should fail")
+	}
+
+	schema3 := filepath.Join(dir, "schema3.pid")
+	if err := os.WriteFile(daemonStatePath(schema3), []byte(`{"schema_version":3,"app_name":"x","supervisor_pid":10}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadDaemonState(schema3); err == nil || !strings.Contains(err.Error(), "schema_version") {
+		t.Fatalf("LoadDaemonState with schema 3 err = %v, want schema_version error", err)
+	}
+
+	negSchema := filepath.Join(dir, "negschema.pid")
+	if err := os.WriteFile(daemonStatePath(negSchema), []byte(`{"schema_version":-1,"app_name":"x","supervisor_pid":10}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadDaemonState(negSchema); err == nil {
+		t.Fatal("LoadDaemonState with negative schema_version should fail")
+	}
+
+	for _, legacy := range []int{0, 1} {
+		legacyPid := filepath.Join(dir, fmt.Sprintf("legacy%d.pid", legacy))
+		raw := fmt.Sprintf(`{"schema_version":%d,"app_name":"x","supervisor_pid":10}`, legacy)
+		if err := os.WriteFile(daemonStatePath(legacyPid), []byte(raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		st, err := LoadDaemonState(legacyPid)
+		if err != nil || st.SchemaVersion != legacy {
+			t.Fatalf("legacy schema %d load err=%v state=%+v", legacy, err, st)
+		}
 	}
 
 	empty := NewDaemon("state-empty")
