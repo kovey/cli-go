@@ -10,11 +10,38 @@ import (
 	"testing"
 )
 
+// testPidRecord builds a structurally valid pid record with session ids for
+// the given pids. Unavailable (for example dead) pids get a placeholder sid so
+// the record still parses but never matches liveness checks.
+func testPidRecord(supervisor, worker int) pidRecord {
+	rec := pidRecord{supervisor: supervisor, worker: worker}
+	rec.supervisorSid = processSessionID(supervisor)
+	if rec.supervisorSid <= 0 {
+		rec.supervisorSid = 1
+	}
+	if worker > 0 {
+		rec.workerSid = processSessionID(worker)
+		if rec.workerSid <= 0 {
+			rec.workerSid = 1
+		}
+	}
+	return rec
+}
+
+func writePidRecordFile(t *testing.T, path string, rec pidRecord) string {
+	t.Helper()
+	content := formatPidRecord(rec)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return content
+}
+
 func TestPidFileWriteReadAtomicAndPerms(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.run.pid")
 
-	if err := writePidFile(path, pidRecord{supervisor: 101, worker: 202}); err != nil {
+	if err := writePidFile(path, pidRecord{supervisor: 101, worker: 202, supervisorSid: 303, workerSid: 404}); err != nil {
 		t.Fatalf("writePidFile error: %v", err)
 	}
 
@@ -22,8 +49,8 @@ func TestPidFileWriteReadAtomicAndPerms(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read pid file error: %v", err)
 	}
-	if string(data) != "101-202" {
-		t.Fatalf("pid file content = %q, want 101-202", string(data))
+	if string(data) != "101-202-303-404" {
+		t.Fatalf("pid file content = %q, want 101-202-303-404", string(data))
 	}
 
 	info, err := os.Stat(path)
@@ -38,8 +65,8 @@ func TestPidFileWriteReadAtomicAndPerms(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readPidFile error: %v", err)
 	}
-	if rec.supervisor != 101 || rec.worker != 202 {
-		t.Fatalf("record = %+v, want supervisor=101 worker=202", rec)
+	if rec.supervisor != 101 || rec.worker != 202 || rec.supervisorSid != 303 || rec.workerSid != 404 {
+		t.Fatalf("record = %+v, want 101/202 sid 303/404", rec)
 	}
 
 	entries, err := os.ReadDir(dir)
@@ -50,18 +77,15 @@ func TestPidFileWriteReadAtomicAndPerms(t *testing.T) {
 		t.Fatalf("temp file residue in dir: %v", entries)
 	}
 
-	if err := writePidFile(path, pidRecord{supervisor: 303}); err != nil {
-		t.Fatalf("writePidFile supervisor-only error: %v", err)
+	if err := writePidFile(path, pidRecord{supervisor: 303, supervisorSid: 404}); err != nil {
+		t.Fatalf("writePidFile sid record error: %v", err)
 	}
 	rec, err = readPidFile(path)
 	if err != nil {
 		t.Fatalf("readPidFile supervisor-only error: %v", err)
 	}
-	if rec.supervisor != 303 || rec.worker != 0 || rec.supervisorSid != 0 || rec.workerSid != 0 {
-		t.Fatalf("supervisor-only record = %+v, want 303/0 zero sids", rec)
-	}
-	if err := writePidFile(path, pidRecord{supervisor: 303, supervisorSid: 404}); err != nil {
-		t.Fatalf("writePidFile sid record error: %v", err)
+	if rec.supervisor != 303 || rec.worker != 0 || rec.supervisorSid != 404 || rec.workerSid != 0 {
+		t.Fatalf("supervisor-only record = %+v, want 303/0 sid 404/0", rec)
 	}
 	data, err = os.ReadFile(path)
 	if err != nil {
@@ -82,15 +106,8 @@ func TestPidFileReadFormats(t *testing.T) {
 		supSid  int
 		wSid    int
 	}{
-		{name: "legacy newline", content: "123\n", super: 123, worker: 0},
-		{name: "legacy plain", content: "123", super: 123, worker: 0},
-		{name: "legacy spaces", content: " 123 \n", super: 123, worker: 0},
-		{name: "pair", content: "123-456", super: 123, worker: 456},
-		{name: "pair spaces", content: " 123-456 \r\n", super: 123, worker: 456},
-		{name: "pair zero worker", content: "123-0", super: 123, worker: 0},
 		{name: "quad sids", content: "123-456-789-1011", super: 123, worker: 456, supSid: 789, wSid: 1011},
 		{name: "quad worker zero", content: "123-0-456-0", super: 123, worker: 0, supSid: 456, wSid: 0},
-		{name: "quad zero sids", content: "123-456-0-0", super: 123, worker: 456, supSid: 0, wSid: 0},
 		{name: "quad spaces", content: " 123-456-789-1011 \n", super: 123, worker: 456, supSid: 789, wSid: 1011},
 	}
 
@@ -119,13 +136,20 @@ func TestPidFileReadInvalid(t *testing.T) {
 		"",
 		"   \n",
 		"not-a-pid",
+		"123",
+		"123-456",
 		"1-2-3",
+		"123-0-456",
 		"1-2-3-4-5",
 		"123-456--1-0",
 		"123-456-789--1",
 		"123-456-789-",
+		"123-456-0-0",
+		"123-456-789-0",
+		"123-0-0-0",
 		"0",
 		"0-1",
+		"0-0-1-0",
 		"123-",
 		"-123",
 		"123--456",
@@ -150,7 +174,7 @@ func TestPidFileWriteMissingDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "missing")
 	path := filepath.Join(dir, "app.pid")
 
-	if err := writePidFile(path, pidRecord{supervisor: 1}); err == nil {
+	if err := writePidFile(path, pidRecord{supervisor: 1, supervisorSid: 2}); err == nil {
 		t.Fatal("writePidFile should fail when parent dir is missing")
 	}
 	if err := acquirePidFile(path, os.Getpid()); err == nil {
@@ -203,9 +227,7 @@ func TestPidFileAcquireStaleAndCorrupt(t *testing.T) {
 	dir := t.TempDir()
 
 	stale := filepath.Join(dir, "stale.pid")
-	if err := os.WriteFile(stale, []byte(fmt.Sprintf("%d-%d", dead, dead)), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePidRecordFile(t, stale, testPidRecord(dead, dead))
 	if err := acquirePidFile(stale, os.Getpid()); err != nil {
 		t.Fatalf("acquirePidFile over stale file error: %v", err)
 	}
@@ -233,10 +255,7 @@ func TestPidFileAcquireRunningRecord(t *testing.T) {
 	helper.waitReady(t)
 
 	path := filepath.Join(t.TempDir(), "app.run.pid")
-	content := fmt.Sprintf("%d-%d", dead, helper.pid)
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	content := writePidRecordFile(t, path, testPidRecord(dead, helper.pid))
 
 	err := acquirePidFile(path, os.Getpid())
 	if err == nil || !strings.Contains(err.Error(), "running") {
@@ -255,7 +274,7 @@ func TestPidFileAcquireRunningRecord(t *testing.T) {
 func TestRemovePidFileIfOwned(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.run.pid")
-	if err := writePidFile(path, pidRecord{supervisor: 4242, worker: 4343}); err != nil {
+	if err := writePidFile(path, pidRecord{supervisor: 4242, worker: 4343, supervisorSid: 1, workerSid: 2}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -292,7 +311,7 @@ func TestPidRecordHelpers(t *testing.T) {
 		t.Fatal("current pid must be alive")
 	}
 
-	rec := pidRecord{supervisor: alive, worker: dead}
+	rec := testPidRecord(alive, dead)
 	if !rec.alive() || rec.allAlive() {
 		t.Fatalf("record %+v alive/allAlive mismatch", rec)
 	}
@@ -305,9 +324,14 @@ func TestPidRecordHelpers(t *testing.T) {
 		t.Fatalf("livePids = %v, want [%d]", live, alive)
 	}
 
-	both := pidRecord{supervisor: alive, worker: alive}
+	both := testPidRecord(alive, alive)
 	if got := both.pids(); len(got) != 1 || got[0] != alive {
 		t.Fatalf("duplicate pids = %v, want single pid", got)
+	}
+
+	zeroSid := pidRecord{supervisor: alive, worker: dead}
+	if zeroSid.alive() || len(zeroSid.livePids()) != 0 {
+		t.Fatalf("zero-sid record must never match liveness: %+v", zeroSid)
 	}
 
 	zero := pidRecord{}

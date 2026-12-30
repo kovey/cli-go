@@ -15,13 +15,8 @@ import (
 )
 
 const (
-	daemonStartTicker   = 100 * time.Millisecond
+	startKillWait       = 500 * time.Millisecond
 	daemonStartDotTicks = 10
-)
-
-var (
-	daemonStartTimeout  = 10 * time.Second
-	daemonStartKillWait = 500 * time.Millisecond
 )
 
 func applyDebugEnv() {
@@ -135,7 +130,7 @@ func (d *Daemon) waitDaemonStarted() error {
 		case err := <-exited:
 			return d.daemonStartError(err)
 		case <-timeout.C:
-			return d.daemonStartTimeoutError(cmd, exited)
+			return d.startTimeoutError(cmd, exited)
 		case <-ticker.C:
 			ticks++
 			if ticks%daemonStartDotTicks == 0 {
@@ -159,7 +154,7 @@ func (d *Daemon) waitDaemonStarted() error {
 	}
 }
 
-func (d *Daemon) daemonStartTimeoutError(cmd *exec.Cmd, exited <-chan error) error {
+func (d *Daemon) startTimeoutError(cmd *exec.Cmd, exited <-chan error) error {
 	d.cleanupStartTimeout(cmd, exited)
 	d.printlnFailure("app[%s] started", d.name)
 	return fmt.Errorf("app[%s] start timeout after %s: readiness not confirmed", d.name, d.startTimeout())
@@ -173,7 +168,7 @@ func (d *Daemon) cleanupStartTimeout(cmd *exec.Cmd, exited <-chan error) {
 		d.logWarn("app[%s] SIGTERM start process[%d] error: %s", d.name, pid, err)
 	}
 
-	if !waitChan(exited, daemonStartKillWait) {
+	if !waitChan(exited, startKillWait) {
 		for _, livePid := range rec.livePids() {
 			if livePid == pid {
 				continue
@@ -188,7 +183,7 @@ func (d *Daemon) cleanupStartTimeout(cmd *exec.Cmd, exited <-chan error) {
 			d.logWarn("app[%s] SIGKILL start process[%d] error: %s", d.name, pid, err)
 		}
 
-		waitChan(exited, daemonStartKillWait)
+		waitChan(exited, startKillWait)
 	}
 
 	removePidFileIfOwned(pidFile, rec.supervisor)
@@ -216,7 +211,7 @@ func (d *Daemon) daemonStartError(err error) error {
 }
 
 func (d *Daemon) startChildProcess() (*exec.Cmd, error) {
-	childEnv := append(os.Environ(), fmt.Sprintf("%s=%t", Ko_Cli_Daemon_Background, true))
+	childEnv := append(os.Environ(), fmt.Sprintf("%s=%t", DaemonBackgroundEnv, true))
 	if sock := d.getControlSocket(); sock != "" {
 		childEnv = append(childEnv, fmt.Sprintf("%s=%s", koControlSocketEnv, sock))
 	}
@@ -246,7 +241,7 @@ func (d *Daemon) doRun() error {
 }
 
 func (d *Daemon) runWithDaemon(commands ...string) error {
-	if f := d.getCmdLine().Get(append(commands, Ko_Command_Daemon)...); f == nil || !f.has {
+	if f := d.getCmdLine().Get(append(commands, CommandDaemon)...); f == nil || !f.has {
 		return d.runApp()
 	}
 

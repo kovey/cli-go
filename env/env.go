@@ -13,10 +13,7 @@ import (
 
 const Default = ".env"
 
-var Err_Key_Not_Found = errors.New("key not found")
-
-// ErrKeyNotFound is an idiomatic alias for Err_Key_Not_Found.
-var ErrKeyNotFound = Err_Key_Not_Found
+var ErrKeyNotFound = errors.New("key not found")
 
 var (
 	mu         sync.Mutex
@@ -172,12 +169,9 @@ func parseEnvValue(raw string) (string, error) {
 		return parseSingleQuotedValue(value)
 	}
 
-	parts := strings.Split(value, "=")
-	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
-	}
-
-	return strings.Join(parts, "="), nil
+	// Non-quoted values keep their interior spaces and '=' characters; only
+	// surrounding whitespace is trimmed.
+	return value, nil
 }
 
 func parseDoubleQuotedValue(value string) (string, error) {
@@ -248,7 +242,7 @@ func ensureNoTrailing(tail string) error {
 func GetFloat(key string) (float64, error) {
 	value, ok := os.LookupEnv(key)
 	if !ok {
-		return 0, Err_Key_Not_Found
+		return 0, ErrKeyNotFound
 	}
 
 	return strconv.ParseFloat(value, 64)
@@ -257,7 +251,7 @@ func GetFloat(key string) (float64, error) {
 func GetBool(key string) (bool, error) {
 	value, ok := os.LookupEnv(key)
 	if !ok {
-		return false, Err_Key_Not_Found
+		return false, ErrKeyNotFound
 	}
 
 	return strconv.ParseBool(value)
@@ -266,7 +260,7 @@ func GetBool(key string) (bool, error) {
 func GetInt(key string) (int, error) {
 	value, ok := os.LookupEnv(key)
 	if !ok {
-		return 0, Err_Key_Not_Found
+		return 0, ErrKeyNotFound
 	}
 
 	return strconv.Atoi(value)
@@ -275,7 +269,7 @@ func GetInt(key string) (int, error) {
 func Get(key string) (string, error) {
 	value, ok := os.LookupEnv(key)
 	if !ok {
-		return "", Err_Key_Not_Found
+		return "", ErrKeyNotFound
 	}
 
 	return value, nil

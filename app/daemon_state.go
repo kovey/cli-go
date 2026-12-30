@@ -85,7 +85,7 @@ func LoadDaemonState(pidFile string) (*DaemonState, error) {
 		return nil, fmt.Errorf("parse daemon state: %w", err)
 	}
 
-	if state.SchemaVersion < 0 || state.SchemaVersion > daemonStateSchemaVersion {
+	if state.SchemaVersion != daemonStateSchemaVersion {
 		return nil, fmt.Errorf("unsupported daemon state schema_version[%d]", state.SchemaVersion)
 	}
 

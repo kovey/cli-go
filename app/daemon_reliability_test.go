@@ -208,14 +208,29 @@ func TestDaemonStartPrecheckStaleAndCorrupt(t *testing.T) {
 	dir := t.TempDir()
 
 	stale := filepath.Join(dir, "stale.pid")
-	if err := os.WriteFile(stale, []byte(fmt.Sprintf("%d-%d", dead, dead)), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePidRecordFile(t, stale, testPidRecord(dead, dead))
 	if err := daemonStartPrecheck("app", stale); err != nil {
 		t.Fatalf("stale precheck error: %v", err)
 	}
 	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("stale pid file not removed: %v", err)
+	}
+
+	for _, oldFormat := range []string{
+		fmt.Sprintf("%d\n", os.Getpid()),
+		fmt.Sprintf("%d-%d", os.Getpid(), dead),
+		fmt.Sprintf("%d-%d-%d", os.Getpid(), dead, 1),
+	} {
+		oldFile := filepath.Join(dir, fmt.Sprintf("old-%d.pid", len(oldFormat)))
+		if err := os.WriteFile(oldFile, []byte(oldFormat), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := daemonStartPrecheck("app", oldFile); err != nil {
+			t.Fatalf("old format precheck err = %v, want nil", err)
+		}
+		if _, err := os.Stat(oldFile); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("old format pid file not removed: %v", err)
+		}
 	}
 
 	corrupt := filepath.Join(dir, "corrupt.pid")
@@ -262,10 +277,7 @@ func TestDaemonStartPrecheckActiveRecords(t *testing.T) {
 	dir := t.TempDir()
 
 	path := filepath.Join(dir, "active.pid")
-	content := fmt.Sprintf("%d-%d", os.Getpid(), dead)
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	content := writePidRecordFile(t, path, testPidRecord(os.Getpid(), dead))
 	err := daemonStartPrecheck("app", path)
 	if err == nil || !strings.Contains(err.Error(), "is running") {
 		t.Fatalf("active supervisor precheck err = %v, want is running", err)
@@ -275,21 +287,10 @@ func TestDaemonStartPrecheckActiveRecords(t *testing.T) {
 		t.Fatalf("active pid file changed: %q err=%v", string(data), readErr)
 	}
 
-	legacy := filepath.Join(dir, "legacy.pid")
-	if err := os.WriteFile(legacy, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	err = daemonStartPrecheck("app", legacy)
-	if err == nil || !strings.Contains(err.Error(), "is running") {
-		t.Fatalf("active legacy precheck err = %v, want is running", err)
-	}
-
 	helper := startHelper(t, "sleep", true)
 	helper.waitReady(t)
 	workerOnly := filepath.Join(dir, "worker.pid")
-	if err := os.WriteFile(workerOnly, []byte(fmt.Sprintf("%d-%d", dead, helper.pid)), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePidRecordFile(t, workerOnly, testPidRecord(dead, helper.pid))
 	err = daemonStartPrecheck("app", workerOnly)
 	if err == nil || !strings.Contains(err.Error(), "is running") {
 		t.Fatalf("active worker precheck err = %v, want is running", err)
@@ -337,9 +338,7 @@ func TestWaitDaemonStartedEarlyExit(t *testing.T) {
 	if err := d.doRun(); err != nil {
 		t.Fatalf("doRun error: %v", err)
 	}
-	oldTimeout := daemonStartTimeout
-	daemonStartTimeout = 2 * time.Second
-	t.Cleanup(func() { daemonStartTimeout = oldTimeout })
+	d.cfg.Daemon.StartTimeout = 2 * time.Second
 
 	if err := d.waitDaemonStarted(); err == nil {
 		t.Fatal("waitDaemonStarted should fail when child exits immediately")
@@ -355,9 +354,7 @@ func TestWaitDaemonStartedTimeout(t *testing.T) {
 	t.Setenv(helperEnv, "1")
 	t.Setenv(helperModeEnv, "sleep")
 
-	oldTimeout := daemonStartTimeout
-	daemonStartTimeout = 100 * time.Millisecond
-	t.Cleanup(func() { daemonStartTimeout = oldTimeout })
+	d.cfg.Daemon.StartTimeout = 100 * time.Millisecond
 
 	if err := d.doRun(); err != nil {
 		t.Fatalf("doRun error: %v", err)
@@ -396,9 +393,7 @@ func TestCommandsStalePidFileCleanup(t *testing.T) {
 	dead := deadPid(t)
 	for _, command := range []string{"reload", "stop", "kill"} {
 		pidFile := filepath.Join(t.TempDir(), "app.pid")
-		if err := os.WriteFile(pidFile, []byte(fmt.Sprintf("%d-%d", dead, dead)), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writePidRecordFile(t, pidFile, testPidRecord(dead, dead))
 		d := newTestDaemon("test-cmd-stale", pidFile)
 		var err error
 		switch command {
@@ -440,9 +435,7 @@ func TestKillWorkerProcessGroup(t *testing.T) {
 	helper := startHelper(t, "sleep", true)
 	helper.waitReady(t)
 	pidFile := filepath.Join(t.TempDir(), "app.pid")
-	if err := os.WriteFile(pidFile, []byte(fmt.Sprintf("%d-%d", dead, helper.pid)), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePidRecordFile(t, pidFile, testPidRecord(dead, helper.pid))
 
 	d := newTestDaemon("test-kill-worker", pidFile)
 	if err := d._kill(); err != nil {
@@ -463,15 +456,10 @@ func TestStopTimeoutKillsWorkerGroup(t *testing.T) {
 	helper := startHelper(t, "ignore-term", true)
 	helper.waitReady(t)
 	pidFile := filepath.Join(t.TempDir(), "app.pid")
-	if err := os.WriteFile(pidFile, []byte(fmt.Sprintf("%d-%d", dead, helper.pid)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	oldTimeout := daemonStopTimeout
-	daemonStopTimeout = 150 * time.Millisecond
-	t.Cleanup(func() { daemonStopTimeout = oldTimeout })
+	writePidRecordFile(t, pidFile, testPidRecord(dead, helper.pid))
 
 	d := newTestDaemon("test-stop-timeout", pidFile)
+	d.cfg.Daemon.StopTimeout = 150 * time.Millisecond
 	start := time.Now()
 	if err := d._stop(); err != nil {
 		t.Fatalf("_stop error: %v", err)
@@ -494,9 +482,7 @@ func TestStopAndReloadLiveProcess(t *testing.T) {
 	helper := startHelper(t, "usr1", true, helperMarkEnv+"="+mark)
 	helper.waitReady(t)
 	pidFile := filepath.Join(t.TempDir(), "app.pid")
-	if err := os.WriteFile(pidFile, []byte(fmt.Sprintf("%d-0", helper.pid)), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePidRecordFile(t, pidFile, testPidRecord(helper.pid, 0))
 
 	d := newTestDaemon("test-reload-live", pidFile)
 	if err := d._reload(); err != nil {

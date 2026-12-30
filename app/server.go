@@ -89,9 +89,7 @@ func (s *ServBase) Panic(a AppInterface) {
 	appLogger(a).Info("app[%s] is panic", a.Name())
 }
 
-func (s *ServBase) Usage() {
-	PrintDefaults()
-}
+func (s *ServBase) Usage() {}
 
 func (s *ServBase) Author() string {
 	return "kovey"

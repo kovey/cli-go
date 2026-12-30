@@ -36,15 +36,12 @@ type Daemon struct {
 	control       *controlClient
 	controlSocket string
 	cfg           Config
-	legacy        bool
 	cmdLine       *CommandLine
+	parentPID     func() int
 }
 
-func NewDaemon(name string) *Daemon {
-	return newDaemon(name, Config{}, true)
-}
-
-func NewDaemonWithOptions(name string, opts ...Option) *Daemon {
+// NewDaemon creates a Daemon configured with DefaultConfig plus opts.
+func NewDaemon(name string, opts ...Option) *Daemon {
 	cfg := DefaultConfig()
 	for _, opt := range opts {
 		if opt != nil {
@@ -52,19 +49,15 @@ func NewDaemonWithOptions(name string, opts ...Option) *Daemon {
 		}
 	}
 
-	return newDaemon(name, cfg, false)
+	return newDaemon(name, cfg)
 }
 
-func newDaemon(name string, cfg Config, legacy bool) *Daemon {
-	if legacy {
-		cfg.EnvFile = env.Default
-	}
-
+func newDaemon(name string, cfg Config) *Daemon {
 	d := &Daemon{
-		name:   name,
-		sig:    make(chan os.Signal, 1),
-		cfg:    cfg,
-		legacy: legacy,
+		name:      name,
+		sig:       make(chan os.Signal, 1),
+		cfg:       cfg,
+		parentPID: os.Getppid,
 	}
 	d.ctx, d.cancel = context.WithCancel(context.Background())
 	// Load the configured env file before resolving the app name fallback so
@@ -76,7 +69,7 @@ func newDaemon(name string, cfg Config, legacy bool) *Daemon {
 			panic("app name is empty")
 		}
 	}
-	if ok, err := strconv.ParseBool(os.Getenv(Ko_Cli_Daemon_Background)); err == nil {
+	if ok, err := strconv.ParseBool(os.Getenv(DaemonBackgroundEnv)); err == nil {
 		d.isBackground = ok
 	}
 	d.filterArgs()
@@ -117,13 +110,13 @@ func (d *Daemon) initCommandLine(name string) {
 
 func (d *Daemon) registerBuiltinFlags(name string) {
 	cl := d.getCmdLine()
-	cl.FlagArg(Ko_Command_Start, fmt.Sprintf("start app[%s]", name), 0)
-	cl.FlagArg(Ko_Command_Reload, fmt.Sprintf("reload app[%s]", name), 0)
-	cl.FlagArg(Ko_Command_Stop, fmt.Sprintf("stop app[%s]", name), 0)
-	cl.FlagArg(Ko_Command_Kill, fmt.Sprintf("kill app[%s] with -9", name), 0)
-	cl.FlagArg(Ko_Command_Restart, fmt.Sprintf("restart app[%s]", name), 0)
-	cl.FlagNonValueLong(Ko_Command_Daemon, fmt.Sprintf("start app[%s] with daemon mode", name), Ko_Command_Start)
-	cl.FlagNonValueLong(Ko_Command_Daemon, fmt.Sprintf("restart app[%s] and runned with daemon mode", name), Ko_Command_Restart)
+	cl.FlagArg(CommandStart, fmt.Sprintf("start app[%s]", name), 0)
+	cl.FlagArg(CommandReload, fmt.Sprintf("reload app[%s]", name), 0)
+	cl.FlagArg(CommandStop, fmt.Sprintf("stop app[%s]", name), 0)
+	cl.FlagArg(CommandKill, fmt.Sprintf("kill app[%s] with -9", name), 0)
+	cl.FlagArg(CommandRestart, fmt.Sprintf("restart app[%s]", name), 0)
+	cl.FlagNonValueLong(CommandDaemon, fmt.Sprintf("start app[%s] with daemon mode", name), CommandStart)
+	cl.FlagNonValueLong(CommandDaemon, fmt.Sprintf("restart app[%s] and runned with daemon mode", name), CommandRestart)
 }
 
 // loadEnvFile loads d.cfg.EnvFile once during construction. A missing file is
@@ -163,24 +156,14 @@ func (d *Daemon) term() {
 	}
 }
 
-func (d *Daemon) CleanCommandLine(isCleanHelp bool) {
-	cl := d.getCmdLine()
-	cl.CleanDefaults()
-	if isCleanHelp {
-		return
-	}
-
-	d.registerHelpFlags()
-}
-
 func (d *Daemon) CleanCommandLineWith(flags CleanFlag) {
 	cl := d.getCmdLine()
 	cl.CleanDefaults()
-	if flags&Clean_Version == 0 {
+	if flags&CleanVersion == 0 {
 		d.registerVersionFlags()
 	}
 
-	if flags&Clean_Help == 0 {
+	if flags&CleanHelp == 0 {
 		d.registerHelpFlags()
 	}
 }
@@ -196,9 +179,6 @@ func (d *Daemon) SetServ(serv ServInterface) {
 		cl.SetUsage(cl.PrintDefaults)
 	} else {
 		cl.SetUsage(serv.Usage)
-	}
-	if serv != nil && d.legacy {
-		Usage = serv.Usage
 	}
 }
 

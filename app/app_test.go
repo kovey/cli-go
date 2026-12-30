@@ -10,42 +10,42 @@ import (
 // =============================================================================
 
 func TestFlagString(t *testing.T) {
-	f := &Flag{name: "test", t: TYPE_STRING, has: false, hasValue: true, def: "default_value"}
+	f := &Flag{name: "test", t: TypeString, has: false, hasValue: true, def: "default_value"}
 	if got := f.String(); got != "default_value" {
 		t.Errorf("String() = %q, want %q", got, "default_value")
 	}
 }
 
 func TestFlagInt(t *testing.T) {
-	f := &Flag{name: "test", t: TYPE_INT, has: false, hasValue: true, def: 42}
+	f := &Flag{name: "test", t: TypeInt, has: false, hasValue: true, def: 42}
 	if got := f.Int(); got != 42 {
 		t.Errorf("Int() = %d, want %d", got, 42)
 	}
 }
 
 func TestFlagBool(t *testing.T) {
-	f := &Flag{name: "test", t: TYPE_BOOL, has: false, hasValue: true, def: true}
+	f := &Flag{name: "test", t: TypeBool, has: false, hasValue: true, def: true}
 	if got := f.Bool(); got != true {
 		t.Errorf("Bool() = %v, want %v", got, true)
 	}
 }
 
 func TestFlagFloat(t *testing.T) {
-	f := &Flag{name: "test", t: TYPE_FLOAT, has: false, hasValue: true, def: 3.14}
+	f := &Flag{name: "test", t: TypeFloat, has: false, hasValue: true, def: 3.14}
 	if got := f.Float(); got != 3.14 {
 		t.Errorf("Float() = %v, want %v", got, 3.14)
 	}
 }
 
 func TestFlagStringWithValue(t *testing.T) {
-	f := &Flag{name: "test", t: TYPE_STRING, has: true, hasValue: true, def: "default", value: "provided_value"}
+	f := &Flag{name: "test", t: TypeString, has: true, hasValue: true, def: "default", value: "provided_value"}
 	if got := f.String(); got != "provided_value" {
 		t.Errorf("String() = %q, want %q", got, "provided_value")
 	}
 }
 
 func TestFlagIntWithValue(t *testing.T) {
-	f := &Flag{name: "test", t: TYPE_INT, has: true, hasValue: true, def: 1, value: "99"}
+	f := &Flag{name: "test", t: TypeInt, has: true, hasValue: true, def: 1, value: "99"}
 	if got := f.Int(); got != 99 {
 		t.Errorf("Int() = %d, want %d", got, 99)
 	}
@@ -53,25 +53,25 @@ func TestFlagIntWithValue(t *testing.T) {
 
 func TestFlagBoolWithValue(t *testing.T) {
 	t.Run("true", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_BOOL, has: true, hasValue: true, def: false, value: "true"}
+		f := &Flag{name: "test", t: TypeBool, has: true, hasValue: true, def: false, value: "true"}
 		if got := f.Bool(); got != true {
 			t.Errorf("Bool() = %v, want %v", got, true)
 		}
 	})
 	t.Run("false", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_BOOL, has: true, hasValue: true, def: true, value: "false"}
+		f := &Flag{name: "test", t: TypeBool, has: true, hasValue: true, def: true, value: "false"}
 		if got := f.Bool(); got != false {
 			t.Errorf("Bool() = %v, want %v", got, false)
 		}
 	})
 	t.Run("1", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_BOOL, has: true, hasValue: true, def: false, value: "1"}
+		f := &Flag{name: "test", t: TypeBool, has: true, hasValue: true, def: false, value: "1"}
 		if got := f.Bool(); got != true {
 			t.Errorf("Bool() = %v, want %v", got, true)
 		}
 	})
 	t.Run("0", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_BOOL, has: true, hasValue: true, def: true, value: "0"}
+		f := &Flag{name: "test", t: TypeBool, has: true, hasValue: true, def: true, value: "0"}
 		if got := f.Bool(); got != false {
 			t.Errorf("Bool() = %v, want %v", got, false)
 		}
@@ -79,7 +79,7 @@ func TestFlagBoolWithValue(t *testing.T) {
 }
 
 func TestFlagFloatWithValue(t *testing.T) {
-	f := &Flag{name: "test", t: TYPE_FLOAT, has: true, hasValue: true, def: 1.0, value: "2.718"}
+	f := &Flag{name: "test", t: TypeFloat, has: true, hasValue: true, def: 1.0, value: "2.718"}
 	if got := f.Float(); got != 2.718 {
 		t.Errorf("Float() = %v, want %v", got, 2.718)
 	}
@@ -102,7 +102,7 @@ func TestFlagIsInput(t *testing.T) {
 
 func TestFlagAddChild(t *testing.T) {
 	parent := &Flag{name: "parent"}
-	child := &Flag{name: "child", t: TYPE_STRING, hasValue: true, def: "child_val"}
+	child := &Flag{name: "child", t: TypeString, hasValue: true, def: "child_val"}
 	parent.AddChild(child)
 
 	if parent.children == nil {
@@ -128,7 +128,7 @@ func TestFlagCheckDefault(t *testing.T) {
 				t.Error("expected panic for wrong bool default type")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_BOOL, def: "not a bool"}
+		f := &Flag{name: "test", t: TypeBool, def: "not a bool"}
 		f.checkDefault()
 	})
 
@@ -138,7 +138,7 @@ func TestFlagCheckDefault(t *testing.T) {
 				t.Error("expected panic for wrong int default type")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_INT, def: "not an int"}
+		f := &Flag{name: "test", t: TypeInt, def: "not an int"}
 		f.checkDefault()
 	})
 
@@ -148,7 +148,7 @@ func TestFlagCheckDefault(t *testing.T) {
 				t.Error("expected panic for wrong float default type")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_FLOAT, def: "not a float"}
+		f := &Flag{name: "test", t: TypeFloat, def: "not a float"}
 		f.checkDefault()
 	})
 
@@ -158,22 +158,22 @@ func TestFlagCheckDefault(t *testing.T) {
 				t.Error("expected panic for wrong string default type")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_STRING, def: 123}
+		f := &Flag{name: "test", t: TypeString, def: 123}
 		f.checkDefault()
 	})
 
 	t.Run("correct default no panic", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_STRING, def: "valid"}
+		f := &Flag{name: "test", t: TypeString, def: "valid"}
 		f.checkDefault()
 	})
 
 	t.Run("nil default no panic", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_INT, def: nil}
+		f := &Flag{name: "test", t: TypeInt, def: nil}
 		f.checkDefault()
 	})
 
 	t.Run("has true skips check", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_INT, has: true, def: "would be wrong"}
+		f := &Flag{name: "test", t: TypeInt, has: true, def: "would be wrong"}
 		f.checkDefault()
 	})
 }
@@ -185,7 +185,7 @@ func TestFlagTypeMismatchPanics(t *testing.T) {
 				t.Error("expected panic when calling Int() on a string flag")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_STRING, has: true, hasValue: true, def: "hello", value: "world"}
+		f := &Flag{name: "test", t: TypeString, has: true, hasValue: true, def: "hello", value: "world"}
 		f.Int()
 	})
 
@@ -195,7 +195,7 @@ func TestFlagTypeMismatchPanics(t *testing.T) {
 				t.Error("expected panic when calling String() on an int flag")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_INT, has: true, hasValue: true, def: 1, value: "2"}
+		f := &Flag{name: "test", t: TypeInt, has: true, hasValue: true, def: 1, value: "2"}
 		_ = f.String()
 	})
 
@@ -205,7 +205,7 @@ func TestFlagTypeMismatchPanics(t *testing.T) {
 				t.Error("expected panic when calling Bool() on a string flag")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_STRING, has: true, hasValue: true, def: "hello", value: "world"}
+		f := &Flag{name: "test", t: TypeString, has: true, hasValue: true, def: "hello", value: "world"}
 		f.Bool()
 	})
 
@@ -215,35 +215,35 @@ func TestFlagTypeMismatchPanics(t *testing.T) {
 				t.Error("expected panic when calling Float() on a bool flag")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_BOOL, has: true, hasValue: true, def: true, value: "false"}
+		f := &Flag{name: "test", t: TypeBool, has: true, hasValue: true, def: true, value: "false"}
 		f.Float()
 	})
 }
 
 func TestFlagDefaultValueUsedWhenNotSet(t *testing.T) {
 	t.Run("string default", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_STRING, has: false, hasValue: true, def: "default_str"}
+		f := &Flag{name: "test", t: TypeString, has: false, hasValue: true, def: "default_str"}
 		if got := f.String(); got != "default_str" {
 			t.Errorf("String() = %q, want %q", got, "default_str")
 		}
 	})
 
 	t.Run("int default", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_INT, has: false, hasValue: true, def: 100}
+		f := &Flag{name: "test", t: TypeInt, has: false, hasValue: true, def: 100}
 		if got := f.Int(); got != 100 {
 			t.Errorf("Int() = %d, want %d", got, 100)
 		}
 	})
 
 	t.Run("bool default", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_BOOL, has: false, hasValue: true, def: true}
+		f := &Flag{name: "test", t: TypeBool, has: false, hasValue: true, def: true}
 		if got := f.Bool(); got != true {
 			t.Errorf("Bool() = %v, want %v", got, true)
 		}
 	})
 
 	t.Run("float default", func(t *testing.T) {
-		f := &Flag{name: "test", t: TYPE_FLOAT, has: false, hasValue: true, def: 1.5}
+		f := &Flag{name: "test", t: TypeFloat, has: false, hasValue: true, def: 1.5}
 		if got := f.Float(); got != 1.5 {
 			t.Errorf("Float() = %v, want %v", got, 1.5)
 		}
@@ -255,19 +255,19 @@ func TestFlagDefaultValueUsedWhenNotSet(t *testing.T) {
 				t.Error("expected panic when default is nil and has is false")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_STRING, has: false, hasValue: true, def: nil}
+		f := &Flag{name: "test", t: TypeString, has: false, hasValue: true, def: nil}
 		_ = f.String()
 	})
 }
 
-func TestFlagParseErrors(t *testing.T) {
+func TestFlagParseFailures(t *testing.T) {
 	t.Run("invalid bool value panics", func(t *testing.T) {
 		defer func() {
 			if r := recover(); r == nil {
 				t.Error("expected panic for invalid bool value")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_BOOL, has: true, hasValue: true, def: false, value: "notabool"}
+		f := &Flag{name: "test", t: TypeBool, has: true, hasValue: true, def: false, value: "notabool"}
 		f.Bool()
 	})
 
@@ -277,7 +277,7 @@ func TestFlagParseErrors(t *testing.T) {
 				t.Error("expected panic for invalid int value")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_INT, has: true, hasValue: true, def: 1, value: "notanint"}
+		f := &Flag{name: "test", t: TypeInt, has: true, hasValue: true, def: 1, value: "notanint"}
 		f.Int()
 	})
 
@@ -287,13 +287,13 @@ func TestFlagParseErrors(t *testing.T) {
 				t.Error("expected panic for invalid float value")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_FLOAT, has: true, hasValue: true, def: 1.0, value: "notafloat"}
+		f := &Flag{name: "test", t: TypeFloat, has: true, hasValue: true, def: 1.0, value: "notafloat"}
 		f.Float()
 	})
 }
 
 func TestFlagStringIsArg(t *testing.T) {
-	f := &Flag{name: "command_name", t: TYPE_STRING, isArg: true, has: true, hasValue: true, def: "def", value: "val"}
+	f := &Flag{name: "command_name", t: TypeString, isArg: true, has: true, hasValue: true, def: "def", value: "val"}
 	if got := f.String(); got != "command_name" {
 		t.Errorf("isArg flag String() = %q, want %q", got, "command_name")
 	}
@@ -305,8 +305,8 @@ func TestFlagStringIsArg(t *testing.T) {
 
 func TestFlagsAdd(t *testing.T) {
 	flags := NewFlags()
-	f1 := &Flag{name: "flag1", t: TYPE_STRING, hasValue: true, def: "val1"}
-	f2 := &Flag{name: "flag2", t: TYPE_INT, hasValue: true, def: 42}
+	f1 := &Flag{name: "flag1", t: TypeString, hasValue: true, def: "val1"}
+	f2 := &Flag{name: "flag2", t: TypeInt, hasValue: true, def: 42}
 
 	flags.Add(f1)
 	flags.Add(f2)
@@ -321,7 +321,7 @@ func TestFlagsAdd(t *testing.T) {
 
 func TestFlagsHas(t *testing.T) {
 	flags := NewFlags()
-	flags.Add(&Flag{name: "exists", t: TYPE_STRING, hasValue: true, def: "value"})
+	flags.Add(&Flag{name: "exists", t: TypeString, hasValue: true, def: "value"})
 
 	t.Run("existing flag", func(t *testing.T) {
 		if !flags.Has("exists") {
@@ -338,7 +338,7 @@ func TestFlagsHas(t *testing.T) {
 
 func TestFlagsGet(t *testing.T) {
 	flags := NewFlags()
-	expected := &Flag{name: "test", t: TYPE_STRING, hasValue: true, def: "hello"}
+	expected := &Flag{name: "test", t: TypeString, hasValue: true, def: "hello"}
 	flags.Add(expected)
 
 	got := flags.Get("test")
@@ -354,7 +354,7 @@ func TestFlagsGetHierarchical(t *testing.T) {
 	flags := NewFlags()
 
 	parent := &Flag{name: "parent"}
-	child := &Flag{name: "child", t: TYPE_STRING, hasValue: true, def: "child_value"}
+	child := &Flag{name: "child", t: TypeString, hasValue: true, def: "child_value"}
 	parent.AddChild(child)
 	flags.Add(parent)
 
@@ -374,7 +374,7 @@ func TestFlagsGetHierarchical(t *testing.T) {
 
 func TestFlagsGetNotFound(t *testing.T) {
 	flags := NewFlags()
-	flags.Add(&Flag{name: "exists", t: TYPE_STRING, hasValue: true, def: "val"})
+	flags.Add(&Flag{name: "exists", t: TypeString, hasValue: true, def: "val"})
 
 	t.Run("missing top-level", func(t *testing.T) {
 		if got := flags.Get("nonexistent"); got != nil {
@@ -389,19 +389,19 @@ func TestFlagsGetNotFound(t *testing.T) {
 	})
 }
 
-func TestFlagsGetHelpSkip(t *testing.T) {
+func TestFlagsSkipHelpArg(t *testing.T) {
 	flags := NewFlags()
 	parent := &Flag{name: "create"}
-	helpChild := &Flag{name: Ko_Command_Help, t: TYPE_STRING, hasValue: true, def: "help_val"}
+	helpChild := &Flag{name: CommandHelp, t: TypeString, hasValue: true, def: "help_val"}
 	parent.AddChild(helpChild)
 	flags.Add(parent)
 
-	got := flags.Get("create", Ko_Command_Help, Ko_Command_Help)
+	got := flags.Get("create", CommandHelp, CommandHelp)
 	if got == nil {
 		t.Error("Get should find help child when help is skipped in multi-element path")
 	}
 
-	got2 := flags.Get(Ko_Command_Help)
+	got2 := flags.Get(CommandHelp)
 	if got2 != nil {
 		t.Error("Get(help) with count=1 should try to look up help directly and return nil")
 	}
@@ -409,8 +409,8 @@ func TestFlagsGetHelpSkip(t *testing.T) {
 
 func TestFlagsClean(t *testing.T) {
 	flags := NewFlags()
-	flags.Add(&Flag{name: "flag1", t: TYPE_STRING, hasValue: true, def: "val1"})
-	flags.Add(&Flag{name: "flag2", t: TYPE_INT, hasValue: true, def: 42})
+	flags.Add(&Flag{name: "flag1", t: TypeString, hasValue: true, def: "val1"})
+	flags.Add(&Flag{name: "flag2", t: TypeInt, hasValue: true, def: 42})
 
 	if !flags.Has("flag1") || !flags.Has("flag2") {
 		t.Fatal("flags should exist before Clean")
@@ -431,8 +431,8 @@ func TestFlagsClean(t *testing.T) {
 
 func TestFlagsDuplicateAdd(t *testing.T) {
 	flags := NewFlags()
-	first := &Flag{name: "dup", t: TYPE_STRING, hasValue: true, def: "first"}
-	second := &Flag{name: "dup", t: TYPE_INT, hasValue: true, def: 99}
+	first := &Flag{name: "dup", t: TypeString, hasValue: true, def: "first"}
+	second := &Flag{name: "dup", t: TypeInt, hasValue: true, def: 99}
 
 	flags.Add(first)
 	flags.Add(second)
@@ -441,8 +441,8 @@ func TestFlagsDuplicateAdd(t *testing.T) {
 	if got == nil {
 		t.Fatal("Get() returned nil")
 	}
-	if got.t != TYPE_STRING {
-		t.Errorf("expected flag type to remain TYPE_STRING, got %v", got.t)
+	if got.t != TypeString {
+		t.Errorf("expected flag type to remain TypeString, got %v", got.t)
 	}
 	if got.String() != "first" {
 		t.Errorf("expected first flag's value %q, got %q", "first", got.String())
@@ -541,7 +541,7 @@ func TestCheckLong(t *testing.T) {
 
 func TestCommandLineParse_ShortFlag(t *testing.T) {
 	cl := NewCommandLine()
-	cl.Flag("v", "default", TYPE_STRING, "verbose flag")
+	cl.Flag("v", "default", TypeString, "verbose flag")
 	cl.Parse([]string{"-v", "hello"})
 
 	flag := cl.Get("v")
@@ -558,7 +558,7 @@ func TestCommandLineParse_ShortFlag(t *testing.T) {
 
 func TestCommandLineParse_LongFlag(t *testing.T) {
 	cl := NewCommandLine()
-	cl.FlagLong("name", "default_name", TYPE_STRING, "name flag")
+	cl.FlagLong("name", "default_name", TypeString, "name flag")
 	cl.Parse([]string{"--name=test_value"})
 
 	flag := cl.Get("name")
@@ -575,7 +575,7 @@ func TestCommandLineParse_LongFlag(t *testing.T) {
 
 func TestCommandLineParse_LongFlagEquals_ValueWithEquals(t *testing.T) {
 	cl := NewCommandLine()
-	cl.FlagLong("config", "", TYPE_STRING, "config flag")
+	cl.FlagLong("config", "", TypeString, "config flag")
 	cl.Parse([]string{"--config=a=b"})
 
 	flag := cl.Get("config")
@@ -688,9 +688,9 @@ func TestCommandLineParse_EmptyString(t *testing.T) {
 
 func TestCommandLineParse_MultipleFlags(t *testing.T) {
 	cl := NewCommandLine()
-	cl.Flag("v", "default_v", TYPE_STRING, "verbose")
+	cl.Flag("v", "default_v", TypeString, "verbose")
 	cl.FlagNonValue("d", "debug mode")
-	cl.FlagLong("name", "default_name", TYPE_STRING, "name flag")
+	cl.FlagLong("name", "default_name", TypeString, "name flag")
 	cl.Parse([]string{"-v", "hello", "-d", "--name=world"})
 
 	flagV := cl.Get("v")
@@ -717,8 +717,8 @@ func TestCommandLineParse_MultipleFlags(t *testing.T) {
 
 func TestCommandLineFlagRegistration(t *testing.T) {
 	cl := NewCommandLine()
-	cl.Flag("v", "default", TYPE_STRING, "short flag")
-	cl.FlagLong("name", "default", TYPE_STRING, "long flag")
+	cl.Flag("v", "default", TypeString, "short flag")
+	cl.FlagLong("name", "default", TypeString, "long flag")
 	cl.FlagNonValue("d", "non-value short")
 	cl.FlagNonValueLong("debug", "non-value long")
 
@@ -751,8 +751,8 @@ func TestCommandLineFlagArg(t *testing.T) {
 
 func TestCommandLineCleanDefaults(t *testing.T) {
 	cl := NewCommandLine()
-	cl.Flag("v", "default", TYPE_STRING, "verbose")
-	cl.FlagLong("name", "default", TYPE_STRING, "name")
+	cl.Flag("v", "default", TypeString, "verbose")
+	cl.FlagLong("name", "default", TypeString, "name")
 
 	if cl.Get("v") == nil || cl.Get("name") == nil {
 		t.Fatal("flags should exist before CleanDefaults")
@@ -770,46 +770,46 @@ func TestCommandLineCleanDefaults(t *testing.T) {
 
 func TestCleanFlagBitmask(t *testing.T) {
 	t.Run("constants", func(t *testing.T) {
-		if Clean_Default != 0 {
-			t.Errorf("Clean_Default = %d, want 0", Clean_Default)
+		if CleanDefault != 0 {
+			t.Errorf("CleanDefault = %d, want 0", CleanDefault)
 		}
-		if Clean_Help != 1 {
-			t.Errorf("Clean_Help = %d, want 1", Clean_Help)
+		if CleanHelp != 1 {
+			t.Errorf("CleanHelp = %d, want 1", CleanHelp)
 		}
-		if Clean_Version != 2 {
-			t.Errorf("Clean_Version = %d, want 2", Clean_Version)
+		if CleanVersion != 2 {
+			t.Errorf("CleanVersion = %d, want 2", CleanVersion)
 		}
 	})
 
 	t.Run("bitwise OR combination", func(t *testing.T) {
-		combined := Clean_Help | Clean_Version
+		combined := CleanHelp | CleanVersion
 		if combined != 3 {
-			t.Errorf("Clean_Help | Clean_Version = %d, want 3", combined)
+			t.Errorf("CleanHelp | CleanVersion = %d, want 3", combined)
 		}
 	})
 
 	t.Run("bitwise AND test", func(t *testing.T) {
-		combined := Clean_Help | Clean_Version
-		if combined&Clean_Help == 0 {
-			t.Error("combined should have Clean_Help bit set")
+		combined := CleanHelp | CleanVersion
+		if combined&CleanHelp == 0 {
+			t.Error("combined should have CleanHelp bit set")
 		}
-		if combined&Clean_Version == 0 {
-			t.Error("combined should have Clean_Version bit set")
+		if combined&CleanVersion == 0 {
+			t.Error("combined should have CleanVersion bit set")
 		}
-		if combined&Clean_Default != 0 {
-			t.Error("Clean_Default is 0, AND with anything should be 0")
+		if combined&CleanDefault != 0 {
+			t.Error("CleanDefault is 0, AND with anything should be 0")
 		}
 	})
 
 	t.Run("individual flags", func(t *testing.T) {
-		if Clean_Help&Clean_Help == 0 {
-			t.Error("Clean_Help should have its own bit set")
+		if CleanHelp&CleanHelp == 0 {
+			t.Error("CleanHelp should have its own bit set")
 		}
-		if Clean_Version&Clean_Version == 0 {
-			t.Error("Clean_Version should have its own bit set")
+		if CleanVersion&CleanVersion == 0 {
+			t.Error("CleanVersion should have its own bit set")
 		}
-		if Clean_Help&Clean_Version != 0 {
-			t.Error("Clean_Help and Clean_Version should not overlap")
+		if CleanHelp&CleanVersion != 0 {
+			t.Error("CleanHelp and CleanVersion should not overlap")
 		}
 	})
 }
@@ -821,7 +821,7 @@ func TestCleanFlagBitmask(t *testing.T) {
 func TestParseShortErrors(t *testing.T) {
 	t.Run("value flag missing value", func(t *testing.T) {
 		cl := NewCommandLine()
-		cl.Flag("x", "default", TYPE_STRING, "flag with value")
+		cl.Flag("x", "default", TypeString, "flag with value")
 		cl.args = []string{"-x"}
 		_, err := cl.parseOne()
 		if err == nil {
@@ -843,7 +843,7 @@ func TestParseLongErrors(t *testing.T) {
 
 	t.Run("value flag given as non-value", func(t *testing.T) {
 		cl := NewCommandLine()
-		cl.FlagLong("name", "default", TYPE_STRING, "name")
+		cl.FlagLong("name", "default", TypeString, "name")
 		cl.args = []string{"--name"}
 		_, err := cl.parseOne()
 		if err == nil {
@@ -864,7 +864,7 @@ func TestParseLongErrors(t *testing.T) {
 func TestParseOneHasFlag(t *testing.T) {
 	t.Run("non-dash arg after flag", func(t *testing.T) {
 		cl := NewCommandLine()
-		cl.Flag("x", "default", TYPE_STRING, "flag")
+		cl.Flag("x", "default", TypeString, "flag")
 		cl.hasFlag = true
 		cl.args = []string{"no-dash"}
 		_, err := cl.parseOne()
@@ -900,7 +900,7 @@ func TestCommandLineHasHelp(t *testing.T) {
 
 	t.Run("help in others", func(t *testing.T) {
 		cl := NewCommandLine()
-		cl.others = append(cl.others, &Flag{name: Ko_Command_Help, value: Ko_Command_Help, isArg: true, has: true})
+		cl.others = append(cl.others, &Flag{name: CommandHelp, value: CommandHelp, isArg: true, has: true})
 		if !cl.hasHelp() {
 			t.Error("hasHelp should return true when help is in others")
 		}
@@ -910,7 +910,7 @@ func TestCommandLineHasHelp(t *testing.T) {
 func TestCommandLineFlagInvalidNames(t *testing.T) {
 	t.Run("Flag with invalid short name", func(t *testing.T) {
 		cl := NewCommandLine()
-		cl.Flag("invalid-name", "default", TYPE_STRING, "bad name")
+		cl.Flag("invalid-name", "default", TypeString, "bad name")
 		if cl.Get("invalid-name") != nil {
 			t.Error("flag with invalid name should not be registered")
 		}
@@ -918,7 +918,7 @@ func TestCommandLineFlagInvalidNames(t *testing.T) {
 
 	t.Run("FlagLong with invalid long name", func(t *testing.T) {
 		cl := NewCommandLine()
-		cl.FlagLong("", "default", TYPE_STRING, "bad name")
+		cl.FlagLong("", "default", TypeString, "bad name")
 		if cl.Get("") != nil {
 			t.Error("flag with empty long name should not be registered")
 		}
@@ -951,7 +951,7 @@ func TestCommandLineFlagInvalidNames(t *testing.T) {
 
 func TestCommandLinePrintDefaults(t *testing.T) {
 	cl := NewCommandLine()
-	cl.Flag("v", "default", TYPE_STRING, "verbose")
+	cl.Flag("v", "default", TypeString, "verbose")
 	cl.PrintDefaults()
 }
 
@@ -1222,29 +1222,29 @@ func TestGetFormatRunTime(t *testing.T) {
 // app.go tests
 // =============================================================================
 
-func TestNewApp(t *testing.T) {
-	app := NewApp("testapp")
+func TestAppNew(t *testing.T) {
+	app := New("testapp")
 	if app == nil {
-		t.Fatal("NewApp should not return nil")
+		t.Fatal("New should not return nil")
 	}
 }
 
 func TestAppName(t *testing.T) {
-	app := NewApp("myapp")
+	app := New("myapp")
 	if app.Name() != "myapp" {
 		t.Errorf("Name() = %q, want %q", app.Name(), "myapp")
 	}
 }
 
 func TestCleanFlagConstants(t *testing.T) {
-	if Clean_Default != 0 {
-		t.Errorf("Clean_Default = %d, want 0", Clean_Default)
+	if CleanDefault != 0 {
+		t.Errorf("CleanDefault = %d, want 0", CleanDefault)
 	}
-	if Clean_Help != 1 {
-		t.Errorf("Clean_Help = %d, want 1", Clean_Help)
+	if CleanHelp != 1 {
+		t.Errorf("CleanHelp = %d, want 1", CleanHelp)
 	}
-	if Clean_Version != 2 {
-		t.Errorf("Clean_Version = %d, want 2", Clean_Version)
+	if CleanVersion != 2 {
+		t.Errorf("CleanVersion = %d, want 2", CleanVersion)
 	}
 }
 
@@ -1283,31 +1283,14 @@ func TestServBaseReload(t *testing.T) {
 func TestServBasePanic(t *testing.T) {
 	s := &ServBase{}
 	// Panic() expects a valid AppInterface; pass a real App
-	app := NewApp("test-panic")
+	app := New("test-panic")
 	s.Panic(app)
 }
 
 func TestServBaseUsage(t *testing.T) {
 	s := &ServBase{}
-	// Usage calls PrintDefaults which uses global _commanLine
-	// Should not panic
+	// ServBase.Usage is a no-op; custom usage is wired through SetServ.
 	s.Usage()
-}
-
-// =============================================================================
-// global functions test
-// =============================================================================
-
-func TestGlobalPrintDefaults(t *testing.T) {
-	// Should not panic
-	PrintDefaults()
-}
-
-func TestGlobalGetHelp(t *testing.T) {
-	h := GetHelp()
-	if h == nil {
-		t.Error("GetHelp() should not return nil")
-	}
 }
 
 // =============================================================================
@@ -1318,8 +1301,8 @@ func TestGlobalGetHelp(t *testing.T) {
 func TestParseOneHelpCommand(t *testing.T) {
 	cl := NewCommandLine()
 	// Register help as a command arg
-	cl.FlagArg(Ko_Command_Help, "show help", 0)
-	cl.args = []string{Ko_Command_Help}
+	cl.FlagArg(CommandHelp, "show help", 0)
+	cl.args = []string{CommandHelp}
 	end, err := cl.parseOne()
 	if err != nil {
 		t.Errorf("expected no error parsing help command, got: %v", err)
@@ -1335,7 +1318,7 @@ func TestParseOneHelpCommand(t *testing.T) {
 // TestParseOneHasFlagLongDash tests parseOne when hasFlag is true and arg has long dash
 func TestParseOneHasFlagLongDash(t *testing.T) {
 	cl := NewCommandLine()
-	cl.Flag("x", "default", TYPE_STRING, "flag")
+	cl.Flag("x", "default", TypeString, "flag")
 	cl.hasFlag = true
 	cl.args = []string{"---bad"}
 	_, err := cl.parseOne()
@@ -1347,7 +1330,7 @@ func TestParseOneHasFlagLongDash(t *testing.T) {
 // TestParseOneFlagArgShortDash tests parseOne when hasFlag is true with short arg after flag
 func TestParseOneHasFlagShortArg(t *testing.T) {
 	cl := NewCommandLine()
-	cl.Flag("x", "default", TYPE_STRING, "flag")
+	cl.Flag("x", "default", TypeString, "flag")
 	cl.FlagNonValue("y", "another flag")
 	cl.hasFlag = true
 	cl.args = []string{"-y"}
@@ -1401,7 +1384,7 @@ func TestCommandLineInstancePrintDefaults(t *testing.T) {
 	cl := NewCommandLine()
 	cl.help.AppName = "test"
 	cl.help.Title = "Test CLI"
-	cl.Flag("x", "", TYPE_STRING, "a flag")
+	cl.Flag("x", "", TypeString, "a flag")
 	cl.PrintDefaults()
 }
 
@@ -1409,7 +1392,7 @@ func TestCommandLineInstancePrintDefaults(t *testing.T) {
 func TestCommandLineFlagHierarchical(t *testing.T) {
 	cl := NewCommandLine()
 	cl.FlagArg("create", "create command", 0)
-	cl.Flag("x", "default", TYPE_STRING, "flag under create", "create")
+	cl.Flag("x", "default", TypeString, "flag under create", "create")
 
 	flag := cl.Get("create", "x")
 	if flag == nil {
@@ -1488,7 +1471,7 @@ func TestFlagHasValueFalsePanics(t *testing.T) {
 				t.Error("expected panic when getting value of non-value flag")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_STRING, has: true, hasValue: false}
+		f := &Flag{name: "test", t: TypeString, has: true, hasValue: false}
 		_ = f.String()
 	})
 
@@ -1498,7 +1481,7 @@ func TestFlagHasValueFalsePanics(t *testing.T) {
 				t.Error("expected panic when getting int value of non-value flag")
 			}
 		}()
-		f := &Flag{name: "test", t: TYPE_INT, has: true, hasValue: false}
+		f := &Flag{name: "test", t: TypeInt, has: true, hasValue: false}
 		f.Int()
 	})
 }
@@ -1559,15 +1542,15 @@ func TestHelpHelpWithNestedPrefix(t *testing.T) {
 // =============================================================================
 
 func TestAppDaemonPid(t *testing.T) {
-	app := NewApp("test-pid")
+	app := New("test-pid")
 	pid := app.Pid()
-	// Pid is set by os.Getpid() during Run(), not during NewApp.
-	// For NewApp, it should be 0 (not initialized).
+	// Pid is set by os.Getpid() during Run(), not during New.
+	// For New, it should be 0 (not initialized).
 	_ = pid
 }
 
 func TestAppDaemonPidString(t *testing.T) {
-	app := NewApp("test-pidstr")
+	app := New("test-pidstr")
 	ps := app.PidString()
 	if ps == "" {
 		t.Error("PidString should not be empty")
@@ -1575,13 +1558,13 @@ func TestAppDaemonPidString(t *testing.T) {
 }
 
 func TestAppDaemonSetDebugLevel(t *testing.T) {
-	app := NewApp("test-debug")
+	app := New("test-debug")
 	// Should not panic
 	app.SetDebugLevel("4")
 }
 
 func TestAppDaemonContext(t *testing.T) {
-	app := NewApp("test-ctx")
+	app := New("test-ctx")
 	ctx := app.Context()
 	if ctx == nil {
 		t.Error("Context should not return nil")
@@ -1589,30 +1572,24 @@ func TestAppDaemonContext(t *testing.T) {
 }
 
 func TestAppDaemonUsageWhenErr(t *testing.T) {
-	app := NewApp("test-usage")
+	app := New("test-usage")
 	// Should not panic
 	app.UsageWhenErr()
 }
 
-func TestAppDaemonCleanCommandLine(t *testing.T) {
-	app := NewApp("test-clean")
-	// Should not panic
-	app.CleanCommandLine(true)
-}
-
 func TestAppDaemonCleanCommandLineWith(t *testing.T) {
-	app := NewApp("test-cleanwith")
-	// Clean with Clean_Version flag
-	app.CleanCommandLineWith(Clean_Version)
-	// Clean with Clean_Help flag
-	app.CleanCommandLineWith(Clean_Help)
+	app := New("test-cleanwith")
+	// Clean with CleanVersion flag
+	app.CleanCommandLineWith(CleanVersion)
+	// Clean with CleanHelp flag
+	app.CleanCommandLineWith(CleanHelp)
 	// Clean with both
-	app.CleanCommandLineWith(Clean_Help | Clean_Version)
+	app.CleanCommandLineWith(CleanHelp | CleanVersion)
 }
 
 func TestAppDaemonGet(t *testing.T) {
-	app := NewApp("test-get")
-	// Get returns flag from global _commanLine
+	app := New("test-get")
+	// Get returns flag from the instance command line
 	f, err := app.Get("start")
 	if err != nil {
 		t.Errorf("Get(start) should succeed, got: %v", err)
@@ -1623,16 +1600,16 @@ func TestAppDaemonGet(t *testing.T) {
 }
 
 func TestAppDaemonFlagMethods(t *testing.T) {
-	app := NewApp("test-flags")
+	app := New("test-flags")
 
-	// These methods delegate to _commanLine
-	app.Flag("z", "default", TYPE_STRING, "test short flag")
-	app.FlagLong("testlong", "default", TYPE_STRING, "test long flag")
+	// These methods delegate to the instance command line
+	app.Flag("z", "default", TypeString, "test short flag")
+	app.FlagLong("testlong", "default", TypeString, "test long flag")
 	app.FlagNonValue("y", "test non-value")
 	app.FlagNonValueLong("testnonvalue", "test non-value long")
 	app.FlagArg("testarg", "test command arg")
 
-	// Verify they were registered on global _commanLine
+	// Verify they were registered on the instance command line
 	f1, _ := app.Get("z")
 	if f1 == nil {
 		t.Error("Flag z should be registered")
@@ -1656,16 +1633,16 @@ func TestAppDaemonFlagMethods(t *testing.T) {
 }
 
 func TestAppDaemonArg(t *testing.T) {
-	app := NewApp("test-daemon-arg")
+	app := New("test-daemon-arg")
 	// No args parsed yet, so Arg(0) should return error
-	_, err := app.Arg(0, TYPE_STRING)
+	_, err := app.Arg(0, TypeString)
 	if err == nil {
 		t.Error("Arg(0) should return error when no args parsed")
 	}
 }
 
 func TestAppDaemonFlagNameTooShort(t *testing.T) {
-	app := NewApp("test-short")
+	app := New("test-short")
 	// Daemon.FlagArg with name < 2 characters should log warning and not register
 	app.FlagArg("x", "too short")
 	_, err := app.Get("x")
@@ -1676,9 +1653,9 @@ func TestAppDaemonFlagNameTooShort(t *testing.T) {
 }
 
 func TestAppDaemonFlagLongNameTooShort(t *testing.T) {
-	app := NewApp("test-longshort")
+	app := New("test-longshort")
 	// Daemon.FlagLong with name < 2 characters
-	app.FlagLong("x", "default", TYPE_STRING, "too short")
+	app.FlagLong("x", "default", TypeString, "too short")
 	_, err := app.Get("x")
 	if err == nil {
 		t.Error("FlagLong with short name should not be registered")
@@ -1686,7 +1663,7 @@ func TestAppDaemonFlagLongNameTooShort(t *testing.T) {
 }
 
 func TestAppDaemonFlagNonValueLongTooShort(t *testing.T) {
-	app := NewApp("test-nvlong-short")
+	app := New("test-nvlong-short")
 	// Daemon.FlagNonValueLong with name < 2 characters
 	app.FlagNonValueLong("x", "too short")
 	_, err := app.Get("x")
@@ -1696,7 +1673,7 @@ func TestAppDaemonFlagNonValueLongTooShort(t *testing.T) {
 }
 
 func TestAppDaemonFlagArgTooShort(t *testing.T) {
-	app := NewApp("test-argshort")
+	app := New("test-argshort")
 	// Daemon.FlagArg with name < 2 characters
 	app.FlagArg("x", "too short")
 	_, err := app.Get("x")
@@ -1706,7 +1683,7 @@ func TestAppDaemonFlagArgTooShort(t *testing.T) {
 }
 
 func TestAppDaemonTerm(t *testing.T) {
-	app := NewApp("test-term")
+	app := New("test-term")
 	// term() cancels the context
 	app.term()
 	ctx := app.Context()
@@ -1718,7 +1695,7 @@ func TestAppDaemonTerm(t *testing.T) {
 func TestCommandLineFlagNonExistentParent(t *testing.T) {
 	cl := NewCommandLine()
 	// Flag under non-existent parent should log warning but not panic
-	cl.Flag("x", "default", TYPE_STRING, "flag", "nonexistent")
+	cl.Flag("x", "default", TypeString, "flag", "nonexistent")
 	// Should not be registered since parent doesn't exist
 	if cl.Get("nonexistent", "x") != nil {
 		t.Error("flag should not be registered under non-existent parent")
@@ -1729,9 +1706,9 @@ func TestCommandLineFlagDuplicateChild(t *testing.T) {
 	cl := NewCommandLine()
 	cl.FlagArg("create", "create command", 0)
 	// Register first child
-	cl.Flag("x", "first", TYPE_STRING, "first flag", "create")
+	cl.Flag("x", "first", TypeString, "first flag", "create")
 	// Register duplicate child with same name - should log warning, not overwrite
-	cl.Flag("x", "second", TYPE_STRING, "second flag", "create")
+	cl.Flag("x", "second", TypeString, "second flag", "create")
 
 	flag := cl.Get("create", "x")
 	if flag == nil {
@@ -1746,7 +1723,7 @@ func TestCommandLineFlagDuplicateChild(t *testing.T) {
 func TestSkipHelpInGetPathCount(t *testing.T) {
 	flags := NewFlags()
 	parent := &Flag{name: "create"}
-	child := &Flag{name: "child", t: TYPE_STRING, hasValue: true, def: "val"}
+	child := &Flag{name: "child", t: TypeString, hasValue: true, def: "val"}
 	parent.AddChild(child)
 	flags.Add(parent)
 
@@ -1757,7 +1734,7 @@ func TestSkipHelpInGetPathCount(t *testing.T) {
 	}
 
 	// Multi-element path with help in middle (count > 1): help should be skipped
-	got2 := flags.Get("create", Ko_Command_Help, "child")
+	got2 := flags.Get("create", CommandHelp, "child")
 	// After skipping help, looks for child -> should find it
 	if got2 == nil {
 		t.Error("Get(create, help, child) should skip help and find child")
@@ -1777,13 +1754,13 @@ func (t *testServ) Run(AppInterface) error     { return nil }
 func (t *testServ) AsyncLogClose(AppInterface) {} // override to prevent async.Close panic
 
 func TestAppDaemonSetServ(t *testing.T) {
-	app := NewApp("test-setserv")
+	app := New("test-setserv")
 	s := &testServ{}
 	app.SetServ(s)
 }
 
 func TestAppDaemonGetPidFileNotFound(t *testing.T) {
-	app := NewApp("test-getpid")
+	app := New("test-getpid")
 	s := &testServ{}
 	app.SetServ(s)
 	pid := app.getPid()
@@ -1793,19 +1770,13 @@ func TestAppDaemonGetPidFileNotFound(t *testing.T) {
 }
 
 func TestAppDaemonGetPidAndChildPidNotFound(t *testing.T) {
-	app := NewApp("test-getpidchild")
+	app := New("test-getpidchild")
 	s := &testServ{}
 	app.SetServ(s)
 	pids := app.getPidAndChildPid()
 	if pids != nil {
 		t.Errorf("getPidAndChildPid() with no pid file = %v, want nil", pids)
 	}
-}
-
-func TestAppDaemonCleanCommandLineBothPaths(t *testing.T) {
-	app := NewApp("test-clean2")
-	app.CleanCommandLine(true)
-	app.CleanCommandLine(false)
 }
 
 func TestServBaseAsyncLogEarlyReturn(t *testing.T) {
@@ -1815,7 +1786,7 @@ func TestServBaseAsyncLogEarlyReturn(t *testing.T) {
 
 func TestServBasePidFileDefault(t *testing.T) {
 	s := &ServBase{}
-	app := NewApp("test-pidfile")
+	app := New("test-pidfile")
 	path := s.PidFile(app)
 	if path == "" {
 		t.Error("PidFile should not return empty string")
@@ -1826,7 +1797,7 @@ func TestServBasePidFileDefault(t *testing.T) {
 }
 
 func TestAppDaemonShowVersion(t *testing.T) {
-	app := NewApp("test-showversion")
+	app := New("test-showversion")
 	s := &testServ{}
 	app.SetServ(s)
 	// _showVersion should not panic with a valid serv set
@@ -1834,58 +1805,58 @@ func TestAppDaemonShowVersion(t *testing.T) {
 }
 
 func TestAppDaemonShowVersionNilServ(t *testing.T) {
-	app := NewApp("test-showversion-nil")
+	app := New("test-showversion-nil")
 	// _showVersion should return early when serv is nil
 	app._showVersion()
 }
 
 func TestAppDaemonRunCommandHelp(t *testing.T) {
-	app := NewApp("test-cmd-help")
-	// _runCommand with Ko_Command_Help should call _commanLine.Help()
-	err := app._runCommand(Ko_Command_Help)
+	app := New("test-cmd-help")
+	// _runCommand with CommandHelp should call the instance command line Help()
+	err := app._runCommand(CommandHelp)
 	if err != nil {
 		t.Errorf("_runCommand(help) should not error, got: %v", err)
 	}
 }
 
 func TestAppDaemonRunCommandReload(t *testing.T) {
-	app := NewApp("test-cmd-reload")
+	app := New("test-cmd-reload")
 	s := &testServ{}
 	app.SetServ(s)
-	// _runCommand with Ko_Command_Reload calls _reload()
+	// _runCommand with CommandReload calls _reload()
 	// getPid returns -1 (no pid file), so _reload returns an error
-	err := app._runCommand(Ko_Command_Reload)
+	err := app._runCommand(CommandReload)
 	if err == nil {
 		t.Error("_runCommand(reload) should return error when app is not running")
 	}
 }
 
 func TestAppDaemonRunCommandStop(t *testing.T) {
-	app := NewApp("test-cmd-stop")
+	app := New("test-cmd-stop")
 	s := &testServ{}
 	app.SetServ(s)
-	// _runCommand with Ko_Command_Stop calls _stop()
+	// _runCommand with CommandStop calls _stop()
 	// getPid returns -1 (no pid file), so _stop returns an error
-	err := app._runCommand(Ko_Command_Stop)
+	err := app._runCommand(CommandStop)
 	if err == nil {
 		t.Error("_runCommand(stop) should return error when app is not running")
 	}
 }
 
 func TestAppDaemonRunCommandKill(t *testing.T) {
-	app := NewApp("test-cmd-kill")
+	app := New("test-cmd-kill")
 	s := &testServ{}
 	app.SetServ(s)
-	// _runCommand with Ko_Command_Kill calls _kill()
+	// _runCommand with CommandKill calls _kill()
 	// getPidAndChildPid returns nil (no pid file), so _kill returns an error
-	err := app._runCommand(Ko_Command_Kill)
+	err := app._runCommand(CommandKill)
 	if err == nil {
 		t.Error("_runCommand(kill) should return error when app is not running")
 	}
 }
 
 func TestAppDaemonReloadNoPid(t *testing.T) {
-	app := NewApp("test-reload-nopid")
+	app := New("test-reload-nopid")
 	s := &testServ{}
 	app.SetServ(s)
 	// _reload with no pid file should return an error
@@ -1896,7 +1867,7 @@ func TestAppDaemonReloadNoPid(t *testing.T) {
 }
 
 func TestAppDaemonStopNoPid(t *testing.T) {
-	app := NewApp("test-stop-nopid")
+	app := New("test-stop-nopid")
 	s := &testServ{}
 	app.SetServ(s)
 	// _stop with no pid file should return an error
@@ -1907,7 +1878,7 @@ func TestAppDaemonStopNoPid(t *testing.T) {
 }
 
 func TestAppDaemonKillNoPid(t *testing.T) {
-	app := NewApp("test-kill-nopid")
+	app := New("test-kill-nopid")
 	s := &testServ{}
 	app.SetServ(s)
 	// _kill with no pid file should return an error
@@ -1918,26 +1889,26 @@ func TestAppDaemonKillNoPid(t *testing.T) {
 }
 
 func TestAppDaemonRunCommandStart(t *testing.T) {
-	app := NewApp("test-cmd-start")
+	app := New("test-cmd-start")
 	s := &testServ{}
 	app.SetServ(s)
-	// _runCommand with Ko_Command_Start calls _run("start")
+	// _runCommand with CommandStart calls _run("start")
 	// With isBackground=false, listen() returns immediately
 	// _runApp runs in goroutine with mock serv
-	err := app._runCommand(Ko_Command_Start)
+	err := app._runCommand(CommandStart)
 	if err != nil {
 		t.Errorf("_runCommand(start) should not error, got: %v", err)
 	}
 }
 
 func TestAppDaemonRunCommandRestart(t *testing.T) {
-	app := NewApp("test-cmd-restart")
+	app := New("test-cmd-restart")
 	s := &testServ{}
 	app.SetServ(s)
-	// _runCommand with Ko_Command_Restart calls _restart()
-	// _restart calls _stop() (safe) then _run(Ko_Command_Restart)
+	// _runCommand with CommandRestart calls _restart()
+	// _restart calls _stop() (safe) then _run(CommandRestart)
 	// _run calls runApp with mock serv
-	err := app._runCommand(Ko_Command_Restart)
+	err := app._runCommand(CommandRestart)
 	if err != nil {
 		t.Errorf("_runCommand(restart) should not error, got: %v", err)
 	}

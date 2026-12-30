@@ -2,34 +2,31 @@ package app
 
 import (
 	"errors"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func setParentWatchForTest(t *testing.T, interval time.Duration, fn func() int) {
+func setParentWatchForTest(t *testing.T, d *Daemon, interval time.Duration, fn func() int) {
 	t.Helper()
-	oldInterval := workerParentPollInterval
-	oldParent := getParentPid
-	workerParentPollInterval = interval
-	getParentPid = fn
+	d.cfg.Daemon.ParentPollInterval = interval
+	d.parentPID = fn
 	t.Cleanup(func() {
-		workerParentPollInterval = oldInterval
-		getParentPid = oldParent
+		d.parentPID = os.Getppid
 	})
 }
 
 func TestWatchParentDetectsParentChange(t *testing.T) {
 	resetDebugSafeForTest(t)
 	var calls int32
-	setParentWatchForTest(t, 5*time.Millisecond, func() int {
+	d := NewDaemon("test-parent-change")
+	setParentWatchForTest(t, d, 5*time.Millisecond, func() int {
 		if atomic.AddInt32(&calls, 1) == 1 {
 			return 1000
 		}
 		return 2000
 	})
-
-	d := NewDaemon("test-parent-change")
 	d.isBackground = true
 	done := make(chan struct{})
 	go func() {
@@ -43,8 +40,8 @@ func TestWatchParentDetectsParentChange(t *testing.T) {
 		t.Fatal("watchParent did not exit after parent change")
 	}
 
-	if !errors.Is(d.getChildRunErr(), Err_App_Parent_Exited) {
-		t.Fatalf("childRunErr = %v, want Err_App_Parent_Exited", d.getChildRunErr())
+	if !errors.Is(d.getChildRunErr(), ErrAppParentExited) {
+		t.Fatalf("childRunErr = %v, want ErrAppParentExited", d.getChildRunErr())
 	}
 	if d.Context().Err() == nil {
 		t.Fatal("context should be canceled after parent change")
@@ -54,12 +51,11 @@ func TestWatchParentDetectsParentChange(t *testing.T) {
 func TestWatchParentStableUntilCancel(t *testing.T) {
 	resetDebugSafeForTest(t)
 	var calls int32
-	setParentWatchForTest(t, 5*time.Millisecond, func() int {
+	d := NewDaemon("test-parent-stable")
+	setParentWatchForTest(t, d, 5*time.Millisecond, func() int {
 		atomic.AddInt32(&calls, 1)
 		return 1000
 	})
-
-	d := NewDaemon("test-parent-stable")
 	d.isBackground = true
 	done := make(chan struct{})
 	go func() {
@@ -92,15 +88,15 @@ func TestWatchParentStableUntilCancel(t *testing.T) {
 func TestWatchParentDisabledCases(t *testing.T) {
 	t.Run("foreground", func(t *testing.T) {
 		var calls int32
-		setParentWatchForTest(t, 5*time.Millisecond, func() int {
+		d := NewDaemon("test-parent-fg")
+		setParentWatchForTest(t, d, 5*time.Millisecond, func() int {
 			atomic.AddInt32(&calls, 1)
 			return 111
 		})
-		d := NewDaemon("test-parent-fg")
 		d.isBackground = false
 		d.watchParent()
 		if atomic.LoadInt32(&calls) != 0 {
-			t.Fatalf("foreground watchParent called getParentPid %d times", calls)
+			t.Fatalf("foreground watchParent called parentPID %d times", calls)
 		}
 		if d.Context().Err() != nil {
 			t.Fatal("foreground context should not be canceled")
@@ -109,11 +105,11 @@ func TestWatchParentDisabledCases(t *testing.T) {
 
 	t.Run("non-positive-parent", func(t *testing.T) {
 		var calls int32
-		setParentWatchForTest(t, 5*time.Millisecond, func() int {
+		d := NewDaemon("test-parent-zero")
+		setParentWatchForTest(t, d, 5*time.Millisecond, func() int {
 			atomic.AddInt32(&calls, 1)
 			return 0
 		})
-		d := NewDaemon("test-parent-zero")
 		d.isBackground = true
 		d.watchParent()
 		if atomic.LoadInt32(&calls) > 2 {
@@ -129,14 +125,14 @@ func TestWatchParentDisabledCases(t *testing.T) {
 
 	t.Run("nil-context", func(t *testing.T) {
 		var calls int32
-		setParentWatchForTest(t, 5*time.Millisecond, func() int {
+		d := &Daemon{name: "test-parent-nilctx", isBackground: true}
+		setParentWatchForTest(t, d, 5*time.Millisecond, func() int {
 			atomic.AddInt32(&calls, 1)
 			return 111
 		})
-		d := &Daemon{name: "test-parent-nilctx", isBackground: true}
 		d.watchParent()
 		if atomic.LoadInt32(&calls) != 0 {
-			t.Fatalf("watchParent with nil context called getParentPid %d times", calls)
+			t.Fatalf("watchParent with nil context called parentPID %d times", calls)
 		}
 	})
 }
@@ -144,7 +140,8 @@ func TestWatchParentDisabledCases(t *testing.T) {
 func TestRunAppBackgroundParentExits(t *testing.T) {
 	resetDebugSafeForTest(t)
 	var calls int32
-	setParentWatchForTest(t, 5*time.Millisecond, func() int {
+	d := NewDaemon("test-parent-runapp-bg")
+	setParentWatchForTest(t, d, 5*time.Millisecond, func() int {
 		if atomic.AddInt32(&calls, 1) == 1 {
 			return 100
 		}
@@ -152,7 +149,6 @@ func TestRunAppBackgroundParentExits(t *testing.T) {
 	})
 
 	serv := &healthServ{block: true}
-	d := NewDaemon("test-parent-runapp-bg")
 	d.serv = serv
 	d.isBackground = true
 
@@ -161,8 +157,8 @@ func TestRunAppBackgroundParentExits(t *testing.T) {
 
 	select {
 	case err := <-done:
-		if !errors.Is(err, Err_App_Parent_Exited) {
-			t.Fatalf("runApp error = %v, want Err_App_Parent_Exited", err)
+		if !errors.Is(err, ErrAppParentExited) {
+			t.Fatalf("runApp error = %v, want ErrAppParentExited", err)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("runApp did not exit after parent change")
@@ -172,13 +168,13 @@ func TestRunAppBackgroundParentExits(t *testing.T) {
 func TestRunAppForegroundSkipsParentWatch(t *testing.T) {
 	resetDebugSafeForTest(t)
 	var calls int32
-	setParentWatchForTest(t, 5*time.Millisecond, func() int {
+	d := NewDaemon("test-parent-runapp-fg")
+	setParentWatchForTest(t, d, 5*time.Millisecond, func() int {
 		atomic.AddInt32(&calls, 1)
 		return 100
 	})
 
 	serv := &healthServ{block: true, started: make(chan struct{})}
-	d := NewDaemon("test-parent-runapp-fg")
 	d.serv = serv
 	d.isBackground = false
 

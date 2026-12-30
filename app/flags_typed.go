@@ -9,14 +9,14 @@ import (
 // GetString safely reads a string flag without panicking. Positional argument
 // flags return their registered name, matching Flag.String semantics.
 func GetString(reader FlagReader, names ...string) (string, error) {
-	f, err := readTypedFlag(reader, TYPE_STRING, names...)
+	f, err := readTypedFlag(reader, TypeString, names...)
 	if err != nil {
 		return "", err
 	}
 	if f.isArg {
 		return f.name, nil
 	}
-	if err := checkTypedFlag(f, TYPE_STRING); err != nil {
+	if err := checkTypedFlag(f, TypeString); err != nil {
 		return "", err
 	}
 	if !f.has {
@@ -35,14 +35,14 @@ func GetString(reader FlagReader, names ...string) (string, error) {
 
 // GetInt safely reads an int flag without panicking.
 func GetInt(reader FlagReader, names ...string) (int, error) {
-	f, err := readTypedFlag(reader, TYPE_INT, names...)
+	f, err := readTypedFlag(reader, TypeInt, names...)
 	if err != nil {
 		return 0, err
 	}
 	if f.isArg {
 		return 0, argTypeError(f, "int")
 	}
-	if err := checkTypedFlag(f, TYPE_INT); err != nil {
+	if err := checkTypedFlag(f, TypeInt); err != nil {
 		return 0, err
 	}
 	if !f.has {
@@ -65,14 +65,14 @@ func GetInt(reader FlagReader, names ...string) (int, error) {
 
 // GetBool safely reads a bool flag without panicking.
 func GetBool(reader FlagReader, names ...string) (bool, error) {
-	f, err := readTypedFlag(reader, TYPE_BOOL, names...)
+	f, err := readTypedFlag(reader, TypeBool, names...)
 	if err != nil {
 		return false, err
 	}
 	if f.isArg {
 		return false, argTypeError(f, "bool")
 	}
-	if err := checkTypedFlag(f, TYPE_BOOL); err != nil {
+	if err := checkTypedFlag(f, TypeBool); err != nil {
 		return false, err
 	}
 	if !f.has {
@@ -95,14 +95,14 @@ func GetBool(reader FlagReader, names ...string) (bool, error) {
 
 // GetFloat safely reads a float64 flag without panicking.
 func GetFloat(reader FlagReader, names ...string) (float64, error) {
-	f, err := readTypedFlag(reader, TYPE_FLOAT, names...)
+	f, err := readTypedFlag(reader, TypeFloat, names...)
 	if err != nil {
 		return 0, err
 	}
 	if f.isArg {
 		return 0, argTypeError(f, "float")
 	}
-	if err := checkTypedFlag(f, TYPE_FLOAT); err != nil {
+	if err := checkTypedFlag(f, TypeFloat); err != nil {
 		return 0, err
 	}
 	if !f.has {
@@ -164,13 +164,13 @@ func invalidDefaultError(f *Flag, expected string) error {
 
 func flagTypeName(t Type) string {
 	switch t {
-	case TYPE_INT:
+	case TypeInt:
 		return "int"
-	case TYPE_STRING:
+	case TypeString:
 		return "string"
-	case TYPE_BOOL:
+	case TypeBool:
 		return "bool"
-	case TYPE_FLOAT:
+	case TypeFloat:
 		return "float"
 	default:
 		return fmt.Sprintf("unknown(%d)", int(t))

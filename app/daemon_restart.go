@@ -15,7 +15,7 @@ func (s *daemonSupervisor) restartDelay(current, uptime time.Duration) time.Dura
 
 // applyJitter scales base by a bounded random factor in
 // [1-jitter, 1+jitter] and clamps the result to restartMax. A non-positive
-// jitter returns base unchanged so legacy behavior stays deterministic.
+// jitter returns base unchanged so the default behavior stays deterministic.
 func (s *daemonSupervisor) applyJitter(base time.Duration) time.Duration {
 	jitter := s.restartJitter
 	if jitter <= 0 {
@@ -158,7 +158,7 @@ func (s *daemonSupervisor) stopByCrashLoop(lastErr string) bool {
 	s.keepState = true
 	s.state.Status = "crash-loop"
 	s.persistState()
-	s.stopErr = fmt.Errorf("%w: %d restarts in %s: %s", Err_App_CrashLoop, s.maxRestarts, s.restartWindow, lastErr)
+	s.stopErr = fmt.Errorf("%w: %d restarts in %s: %s", ErrAppCrashLoop, s.maxRestarts, s.restartWindow, lastErr)
 	s.d.logError("app[%s] %s", s.d.name, s.stopErr)
 	return true
 }

@@ -75,8 +75,8 @@ func readDaemonPids(path string) (int, int, error) {
 	}
 	raw := strings.TrimSpace(string(data))
 	parts := strings.Split(raw, "-")
-	if len(parts) < 2 {
-		return 0, 0, fmt.Errorf("incomplete pid record %q", raw)
+	if len(parts) != 4 {
+		return 0, 0, fmt.Errorf("pid record %q must have 4 segments", raw)
 	}
 	supervisor, err := strconv.Atoi(parts[0])
 	if err != nil || supervisor <= 0 {
@@ -85,6 +85,14 @@ func readDaemonPids(path string) (int, int, error) {
 	worker, err := strconv.Atoi(parts[1])
 	if err != nil || worker <= 0 {
 		return 0, 0, fmt.Errorf("invalid worker pid in %q", raw)
+	}
+	supervisorSid, err := strconv.Atoi(parts[2])
+	if err != nil || supervisorSid <= 0 {
+		return 0, 0, fmt.Errorf("invalid supervisor sid in %q", raw)
+	}
+	workerSid, err := strconv.Atoi(parts[3])
+	if err != nil || workerSid <= 0 {
+		return 0, 0, fmt.Errorf("invalid worker sid in %q", raw)
 	}
 	return supervisor, worker, nil
 }

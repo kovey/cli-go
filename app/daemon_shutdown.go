@@ -18,7 +18,7 @@ func (d *Daemon) runService() {
 
 	if err := d.serv.Init(d); err != nil {
 		d.logError("run app[%s] init error: %s", d.name, err)
-		d.setChildRunErr(Err_App_Init)
+		d.setChildRunErr(ErrAppInit)
 		return
 	}
 
@@ -41,7 +41,7 @@ func (d *Daemon) recoverRunService() {
 		return
 	}
 
-	d.setChildRunErr(Err_App_Run)
+	d.setChildRunErr(ErrAppRun)
 	if d.serv != nil {
 		d.serv.Panic(d)
 	}

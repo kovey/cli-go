@@ -54,8 +54,8 @@ type DaemonService struct {
 // Flag registers flags for the daemon service.
 func (s *DaemonService) Flag(a app.AppInterface) error {
 	// Custom flags for the service
-	a.FlagLong("interval", 5, app.TYPE_INT, "work interval in seconds")
-	a.FlagLong("max-retry", 3, app.TYPE_INT, "max retry count")
+	a.FlagLong("interval", 5, app.TypeInt, "work interval in seconds")
+	a.FlagLong("max-retry", 3, app.TypeInt, "max retry count")
 
 	return nil
 }
@@ -103,7 +103,7 @@ func (s *DaemonService) Panic(a app.AppInterface) {
 }
 
 func main() {
-	cli := app.NewApp("mydaemon")
+	cli := app.New("mydaemon")
 	cli.SetDebugLevel(debug.Debug_Info)
 	debug.SetFileLine(debug.File_Line_Show)
 	cli.SetServ(&DaemonService{})

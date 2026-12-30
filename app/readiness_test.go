@@ -33,7 +33,7 @@ func TestWaitDaemonStartedRequiresReadyTimeout(t *testing.T) {
 	resetDebugForTest(t, &bytes.Buffer{})
 	cmd := startReadinessChild(t)
 	pidFile := filepath.Join(t.TempDir(), "app.pid")
-	if err := writePidFile(pidFile, pidRecord{supervisor: cmd.Process.Pid, worker: cmd.Process.Pid}); err != nil {
+	if err := writePidFile(pidFile, testPidRecord(cmd.Process.Pid, cmd.Process.Pid)); err != nil {
 		t.Fatal(err)
 	}
 	state := DaemonState{
@@ -48,7 +48,7 @@ func TestWaitDaemonStartedRequiresReadyTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d := NewDaemonWithOptions("readiness-timeout",
+	d := NewDaemon("readiness-timeout",
 		WithOutput(&bytes.Buffer{}),
 		WithDaemonConfig(DaemonConfig{
 			StartTimeout:      180 * time.Millisecond,
@@ -76,7 +76,7 @@ func TestWaitDaemonStartedBecomesReady(t *testing.T) {
 	resetDebugForTest(t, &bytes.Buffer{})
 	cmd := startReadinessChild(t)
 	pidFile := filepath.Join(t.TempDir(), "app.pid")
-	if err := writePidFile(pidFile, pidRecord{supervisor: cmd.Process.Pid, worker: cmd.Process.Pid}); err != nil {
+	if err := writePidFile(pidFile, testPidRecord(cmd.Process.Pid, cmd.Process.Pid)); err != nil {
 		t.Fatal(err)
 	}
 	state := DaemonState{
@@ -92,7 +92,7 @@ func TestWaitDaemonStartedBecomesReady(t *testing.T) {
 	}
 
 	out := &bytes.Buffer{}
-	d := NewDaemonWithOptions("readiness-ok",
+	d := NewDaemon("readiness-ok",
 		WithOutput(out),
 		WithDaemonConfig(DaemonConfig{
 			StartTimeout:      2 * time.Second,

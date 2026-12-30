@@ -60,9 +60,7 @@ func TestWithLoggerCapturesStartFailure(t *testing.T) {
 	app := New("cap-start", WithLogger(log), WithOutput(out))
 	app.SetServ(&testServ{})
 	pidFile := filepath.Join(t.TempDir(), "app.run.pid")
-	if err := os.WriteFile(pidFile, []byte(fmt.Sprintf("%d-0", os.Getpid())), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePidRecordFile(t, pidFile, testPidRecord(os.Getpid(), 0))
 	app.pidFile = pidFile
 
 	if err := app.startDaemon(); err == nil {
@@ -99,8 +97,8 @@ func TestWithLoggerCapturesInitError(t *testing.T) {
 	app := New("cap-init", WithLogger(log), WithOutput(&bytes.Buffer{}))
 	app.serv = &healthServ{initErr: errors.New("init boom")}
 	err := app.runApp()
-	if !errors.Is(err, Err_App_Init) {
-		t.Fatalf("runApp error = %v, want Err_App_Init", err)
+	if !errors.Is(err, ErrAppInit) {
+		t.Fatalf("runApp error = %v, want ErrAppInit", err)
 	}
 	if !log.contains("cap-init") || !log.contains("init error") || !log.contains("init boom") {
 		t.Fatalf("logger did not capture init error: %v", log.entries)
@@ -140,12 +138,12 @@ func TestOutputWriterFallbacksAndErrorWriter(t *testing.T) {
 
 	errBuf := &bytes.Buffer{}
 	outBuf := &bytes.Buffer{}
-	configured := NewDaemonWithOptions("writer-config", WithOutput(outBuf), WithErrorOutput(errBuf))
+	configured := NewDaemon("writer-config", WithOutput(outBuf), WithErrorOutput(errBuf))
 	if configured.outWriter() != outBuf || configured.errWriter() != errBuf {
 		t.Fatal("configured writers not returned")
 	}
 
-	zero := NewDaemonWithOptions("writer-zero", WithConfig(Config{}))
+	zero := NewDaemon("writer-zero", WithConfig(Config{}))
 	if zero.outWriter() != os.Stdout || zero.errWriter() != os.Stderr {
 		t.Fatal("nil writers in Config should fall back to std streams")
 	}
@@ -176,11 +174,11 @@ func TestCommandLineOutputAndUsage(t *testing.T) {
 	buf := &bytes.Buffer{}
 	cl := NewCommandLine()
 	cl.SetOutput(buf)
-	cl.FlagLong("name", "def", TYPE_STRING, "name flag")
+	cl.FlagLong("name", "def", TypeString, "name flag")
 
-	err := cl.ParseE([]string{"--help"})
+	err := cl.Parse([]string{"--help"})
 	if !errors.Is(err, ErrHelpRequested) {
-		t.Fatalf("ParseE help err = %v, want ErrHelpRequested", err)
+		t.Fatalf("Parse help err = %v, want ErrHelpRequested", err)
 	}
 	if count := strings.Count(buf.String(), "Usage:"); count != 1 {
 		t.Fatalf("help printed %d times, want 1: %q", count, buf.String())
@@ -197,9 +195,9 @@ func TestCommandLineOutputAndUsage(t *testing.T) {
 		usageCalls++
 		fmt.Fprint(usageBuf, "CUSTOM-USAGE")
 	})
-	cl2.FlagLong("name", "def", TYPE_STRING, "name flag")
+	cl2.FlagLong("name", "def", TypeString, "name flag")
 
-	if err := cl2.ParseE([]string{"--help"}); !errors.Is(err, ErrHelpRequested) {
+	if err := cl2.Parse([]string{"--help"}); !errors.Is(err, ErrHelpRequested) {
 		t.Fatalf("custom usage help err = %v", err)
 	}
 	if usageCalls != 1 || usageBuf.String() != "CUSTOM-USAGE" {
@@ -213,8 +211,8 @@ func TestCommandLineOutputAndUsage(t *testing.T) {
 		usageCalls++
 		fmt.Fprint(usageBuf, "CUSTOM-USAGE")
 	})
-	cl3.FlagLong("name", "def", TYPE_STRING, "name flag")
-	if err := cl3.ParseE([]string{"--bad"}); err == nil {
+	cl3.FlagLong("name", "def", TypeString, "name flag")
+	if err := cl3.Parse([]string{"--bad"}); err == nil {
 		t.Fatal("unknown flag should return error")
 	}
 	if usageCalls != 1 {
@@ -246,7 +244,7 @@ func TestHelpWriterAndCommandHelpTo(t *testing.T) {
 
 func TestClockConfigUsed(t *testing.T) {
 	now := time.Date(2030, 5, 6, 7, 8, 9, 0, time.UTC)
-	d := NewDaemonWithOptions("clock-app", WithClock(fixedClock{now: now}))
+	d := NewDaemon("clock-app", WithClock(fixedClock{now: now}))
 	if d.clock().Now().Equal(now) != true {
 		t.Fatal("injected clock not used")
 	}

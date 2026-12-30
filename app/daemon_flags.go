@@ -14,8 +14,8 @@ func (d *Daemon) registerVersionFlags() {
 func (d *Daemon) registerHelpFlags() {
 	cl := d.getCmdLine()
 	cl.FlagNonValue(ko_command_help_arg, fmt.Sprintf("show app[%s] usage details", cl.help.AppName))
-	cl.FlagArg(Ko_Command_Help, fmt.Sprintf("show app[%s] command usage details", cl.help.AppName), 0)
-	cl.help.Args.Add(Ko_Command_Help, fmt.Sprintf("show app[%s] usage details", cl.help.AppName), false, "")
+	cl.FlagArg(CommandHelp, fmt.Sprintf("show app[%s] command usage details", cl.help.AppName), 0)
+	cl.help.Args.Add(CommandHelp, fmt.Sprintf("show app[%s] usage details", cl.help.AppName), false, "")
 }
 
 func (d *Daemon) FlagArg(name string, comment string, parents ...string) {

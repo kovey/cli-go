@@ -74,7 +74,7 @@ type Config struct {
 // Option mutates a Config when constructing an App/Daemon.
 type Option func(*Config)
 
-// DefaultConfig returns the default configuration matching legacy behavior.
+// DefaultConfig returns the default configuration.
 func DefaultConfig() Config {
 	return Config{
 		Daemon: DaemonConfig{
@@ -164,7 +164,7 @@ func (d *Daemon) startTimeout() time.Duration {
 		return d.cfg.Daemon.StartTimeout
 	}
 
-	return daemonStartTimeout
+	return defaultStartTimeout
 }
 
 func (d *Daemon) startPollInterval() time.Duration {
@@ -172,7 +172,7 @@ func (d *Daemon) startPollInterval() time.Duration {
 		return d.cfg.Daemon.StartPollInterval
 	}
 
-	return daemonStartTicker
+	return defaultStartPollInterval
 }
 
 func (d *Daemon) stopTimeout() time.Duration {
@@ -180,7 +180,7 @@ func (d *Daemon) stopTimeout() time.Duration {
 		return d.cfg.Daemon.StopTimeout
 	}
 
-	return daemonStopTimeout
+	return defaultStopTimeout
 }
 
 func (d *Daemon) shutdownTimeout() time.Duration {
@@ -196,7 +196,7 @@ func (d *Daemon) healthCheckInterval() time.Duration {
 		return d.cfg.Daemon.HealthCheckInterval
 	}
 
-	return daemonHealthCheckInterval
+	return defaultHealthCheckInterval
 }
 
 func (d *Daemon) healthFailureThreshold() int {
@@ -204,7 +204,7 @@ func (d *Daemon) healthFailureThreshold() int {
 		return d.cfg.Daemon.HealthFailureThreshold
 	}
 
-	return daemonHealthFailureThreshold
+	return defaultHealthFailureThreshold
 }
 
 func (d *Daemon) parentPollInterval() time.Duration {
@@ -212,7 +212,7 @@ func (d *Daemon) parentPollInterval() time.Duration {
 		return d.cfg.Daemon.ParentPollInterval
 	}
 
-	return workerParentPollInterval
+	return defaultParentPollInterval
 }
 
 func (d *Daemon) envReloadInterval() time.Duration {
@@ -220,7 +220,7 @@ func (d *Daemon) envReloadInterval() time.Duration {
 		return d.cfg.Daemon.EnvReloadInterval
 	}
 
-	return time.Second
+	return defaultEnvReloadInterval
 }
 
 func (d *Daemon) restartInitial() time.Duration {
@@ -256,7 +256,7 @@ func (d *Daemon) healthyUptime() time.Duration {
 }
 
 // restartPolicy returns the configured policy. RestartAlways is the zero value,
-// so legacy zero-config daemons keep the historical always-restart behavior.
+// so a daemon with a zero-value Config keeps the always-restart default.
 func (d *Daemon) restartPolicy() RestartPolicy {
 	if d == nil {
 		return RestartAlways
@@ -282,8 +282,15 @@ func (d *Daemon) restartWindow() time.Duration {
 }
 
 const (
-	defaultHeartbeatInterval = time.Second
-	defaultHeartbeatTimeout  = 5 * time.Second
+	defaultStartTimeout           = 10 * time.Second
+	defaultStartPollInterval      = 100 * time.Millisecond
+	defaultStopTimeout            = 30 * time.Second
+	defaultHealthCheckInterval    = 5 * time.Second
+	defaultHealthFailureThreshold = 3
+	defaultParentPollInterval     = time.Second
+	defaultEnvReloadInterval      = time.Second
+	defaultHeartbeatInterval      = time.Second
+	defaultHeartbeatTimeout       = 5 * time.Second
 )
 
 func (d *Daemon) heartbeatInterval() time.Duration {

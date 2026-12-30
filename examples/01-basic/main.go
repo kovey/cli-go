@@ -1,7 +1,7 @@
 // Example: Basic CLI Application
 //
 // This example demonstrates the basic usage of the cli-go framework:
-//   - Creating an app with NewApp
+//   - Creating an app with New
 //   - Registering flags (short and long forms)
 //   - Registering subcommands with hierarchical flags
 //   - Accessing parsed flag values
@@ -41,22 +41,22 @@ type MyService struct {
 // This is called before argument parsing.
 func (s *MyService) Flag(a app.AppInterface) error {
 	// -- Top-level flags (used when no subcommand is specified) --
-	a.FlagLong("name", "default-app", app.TYPE_STRING, "application name")
-	a.FlagLong("count", 1, app.TYPE_INT, "worker count")
+	a.FlagLong("name", "default-app", app.TypeString, "application name")
+	a.FlagLong("count", 1, app.TypeInt, "worker count")
 	a.FlagNonValueLong("verbose", "enable verbose logging")
 
 	// -- Subcommand: create --
 	a.FlagArg("create", "create a new resource")
 
 	// Flags belonging to the "create" subcommand
-	a.FlagLong("path", "/tmp/default", app.TYPE_STRING, "output path", "create")
-	a.FlagLong("type", "json", app.TYPE_STRING, "config type: json|yaml|toml", "create")
+	a.FlagLong("path", "/tmp/default", app.TypeString, "output path", "create")
+	a.FlagLong("type", "json", app.TypeString, "config type: json|yaml|toml", "create")
 
 	// -- Nested subcommand: create build --
 	a.FlagArg("build", "build the created resource", "create")
 
 	// Flags belonging to "create build"
-	a.FlagLong("to-user", "admin", app.TYPE_STRING, "target user for build", "create", "build")
+	a.FlagLong("to-user", "admin", app.TypeString, "target user for build", "create", "build")
 
 	return nil
 }
@@ -85,10 +85,10 @@ func (s *MyService) Run(a app.AppInterface) error {
 	}
 
 	// Access positional arguments (subcommands)
-	if arg, err := a.Arg(0, app.TYPE_STRING); err == nil {
+	if arg, err := a.Arg(0, app.TypeString); err == nil {
 		fmt.Printf("Command: %s\n", arg.String())
 	}
-	if arg, err := a.Arg(1, app.TYPE_STRING); err == nil {
+	if arg, err := a.Arg(1, app.TypeString); err == nil {
 		fmt.Printf("SubCommand: %s\n", arg.String())
 	}
 
@@ -110,7 +110,7 @@ func (s *MyService) Run(a app.AppInterface) error {
 
 func main() {
 	// Create the application
-	cli := app.NewApp("myapp")
+	cli := app.New("myapp")
 
 	// Configure debug output
 	cli.SetDebugLevel(debug.Debug_Info)

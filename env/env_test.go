@@ -193,8 +193,8 @@ func TestLoad(t *testing.T) {
 		if !ok {
 			t.Fatal("EQ_SPACE_KEY not set")
 		}
-		if val != "val1=val2=val3" {
-			t.Errorf("expected 'val1=val2=val3', got '%s'", val)
+		if val != "val1 = val2 = val3" {
+			t.Errorf("expected 'val1 = val2 = val3', got '%s'", val)
 		}
 		os.Unsetenv("EQ_SPACE_KEY")
 	})
@@ -487,8 +487,8 @@ func TestGetBool_InvalidFormat(t *testing.T) {
 
 func TestGet_KeyNotFound(t *testing.T) {
 	val, err := Get("NONEXISTENT_KEY_12345")
-	if err != Err_Key_Not_Found {
-		t.Errorf("expected Err_Key_Not_Found, got %v", err)
+	if err != ErrKeyNotFound {
+		t.Errorf("expected ErrKeyNotFound, got %v", err)
 	}
 	if val != "" {
 		t.Errorf("expected empty string for missing key, got '%s'", val)
@@ -497,8 +497,8 @@ func TestGet_KeyNotFound(t *testing.T) {
 
 func TestGetInt_KeyNotFound(t *testing.T) {
 	val, err := GetInt("NONEXISTENT_INT_KEY_12345")
-	if err != Err_Key_Not_Found {
-		t.Errorf("expected Err_Key_Not_Found, got %v", err)
+	if err != ErrKeyNotFound {
+		t.Errorf("expected ErrKeyNotFound, got %v", err)
 	}
 	if val != 0 {
 		t.Errorf("expected 0 for missing key, got %d", val)
@@ -507,8 +507,8 @@ func TestGetInt_KeyNotFound(t *testing.T) {
 
 func TestGetFloat_KeyNotFound(t *testing.T) {
 	val, err := GetFloat("NONEXISTENT_FLOAT_KEY_12345")
-	if err != Err_Key_Not_Found {
-		t.Errorf("expected Err_Key_Not_Found, got %v", err)
+	if err != ErrKeyNotFound {
+		t.Errorf("expected ErrKeyNotFound, got %v", err)
 	}
 	if val != 0.0 {
 		t.Errorf("expected 0.0 for missing key, got %f", val)
@@ -517,8 +517,8 @@ func TestGetFloat_KeyNotFound(t *testing.T) {
 
 func TestGetBool_KeyNotFound(t *testing.T) {
 	val, err := GetBool("NONEXISTENT_BOOL_KEY_12345")
-	if err != Err_Key_Not_Found {
-		t.Errorf("expected Err_Key_Not_Found, got %v", err)
+	if err != ErrKeyNotFound {
+		t.Errorf("expected ErrKeyNotFound, got %v", err)
 	}
 	if val != false {
 		t.Errorf("expected false for missing key, got %v", val)

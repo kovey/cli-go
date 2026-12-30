@@ -24,11 +24,6 @@ type ServiceStatus struct {
 	CheckedAt       time.Time
 }
 
-var (
-	daemonHealthCheckInterval    = 5 * time.Second
-	daemonHealthFailureThreshold = 3
-)
-
 // ServiceStatus returns a snapshot of the latest readiness and health state.
 // It never panics, even when no service is attached.
 func (d *Daemon) ServiceStatus() ServiceStatus {
@@ -128,7 +123,7 @@ func (d *Daemon) checkHealth() bool {
 	}
 
 	d.logError("app[%s] service unhealthy after %d failed checks: %s", d.name, fails, err)
-	d.setChildRunErr(Err_App_Unhealthy)
+	d.setChildRunErr(ErrAppUnhealthy)
 	d.term()
 	return true
 }

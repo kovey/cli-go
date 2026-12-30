@@ -8,27 +8,13 @@ import (
 	"regexp"
 )
 
-var Usage = func() {
-	PrintDefaults()
-}
-
-var commandLine = NewCommandLine()
-
-// ErrHelpRequested is returned by Parse/ParseE when help output was printed.
+// ErrHelpRequested is returned by Parse when help output was printed.
 var ErrHelpRequested = errors.New("help requested")
 
 var (
 	shortNamePattern = regexp.MustCompile("^[a-zA-Z]+$")
 	longNamePattern  = regexp.MustCompile("^[a-zA-Z][a-zA-Z-]*[a-zA-Z]$")
 )
-
-func PrintDefaults() {
-	commandLine.PrintDefaults()
-}
-
-func GetHelp() *Help {
-	return commandLine.help
-}
 
 type flagOptions struct {
 	name     string
@@ -172,7 +158,7 @@ func (c *CommandLine) FlagArg(name, comment string, index int, parents ...string
 		return
 	}
 
-	c.addFlag(flagOptions{name: name, comment: comment, def: "", t: TYPE_STRING, index: index, isArg: true}, parents...)
+	c.addFlag(flagOptions{name: name, comment: comment, def: "", t: TypeString, index: index, isArg: true}, parents...)
 }
 
 func (c *CommandLine) FlagLong(name string, def any, t Type, comment string, parents ...string) {
@@ -199,7 +185,7 @@ func (c *CommandLine) FlagNonValueLong(name string, comment string, parents ...s
 		return
 	}
 
-	c.addFlag(flagOptions{name: name, comment: comment, def: "", t: TYPE_STRING}, parents...)
+	c.addFlag(flagOptions{name: name, comment: comment, def: "", t: TypeString}, parents...)
 }
 
 func (c *CommandLine) FlagNonValue(name string, comment string, parents ...string) {
@@ -208,7 +194,7 @@ func (c *CommandLine) FlagNonValue(name string, comment string, parents ...strin
 		return
 	}
 
-	c.addFlag(flagOptions{name: name, comment: comment, def: "", t: TYPE_STRING, isShort: true}, parents...)
+	c.addFlag(flagOptions{name: name, comment: comment, def: "", t: TypeString, isShort: true}, parents...)
 }
 
 func (c *CommandLine) Arg(index int) *Flag {

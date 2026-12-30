@@ -12,22 +12,22 @@ import (
 	"time"
 )
 
-func TestParseEReturnsErrorWithoutExit(t *testing.T) {
+func TestParseReturnsErrorWithoutExit(t *testing.T) {
 	buf := &bytes.Buffer{}
 	cl := NewCommandLine()
 	cl.SetOutput(buf)
-	cl.FlagLong("name", "def", TYPE_STRING, "name")
+	cl.FlagLong("name", "def", TypeString, "name")
 	usageCalls := 0
 	cl.SetUsage(func() {
 		usageCalls++
 	})
 
-	err := cl.ParseE([]string{"--unknown"})
+	err := cl.Parse([]string{"--unknown"})
 	if err == nil {
-		t.Fatal("ParseE unknown flag should return error")
+		t.Fatal("Parse unknown flag should return error")
 	}
 	if !strings.Contains(err.Error(), "not defined") {
-		t.Fatalf("ParseE error = %q, want original text", err.Error())
+		t.Fatalf("Parse error = %q, want original text", err.Error())
 	}
 	if errors.Is(err, ErrHelpRequested) {
 		t.Fatal("parse error must not be ErrHelpRequested")
@@ -37,7 +37,7 @@ func TestParseEReturnsErrorWithoutExit(t *testing.T) {
 	}
 
 	cl2 := NewCommandLine()
-	cl2.FlagLong("name", "def", TYPE_STRING, "name")
+	cl2.FlagLong("name", "def", TypeString, "name")
 	if err := cl2.Parse([]string{"--name"}); err == nil {
 		t.Fatal("Parse should return error for missing value")
 	} else if !strings.Contains(err.Error(), "has value") {
@@ -51,13 +51,13 @@ func TestParseHelpReturnsErrHelpRequested(t *testing.T) {
 		buf := &bytes.Buffer{}
 		cl := NewCommandLine()
 		cl.SetOutput(buf)
-		cl.FlagLong("name", "def", TYPE_STRING, "name flag")
-		err := cl.ParseE(args)
+		cl.FlagLong("name", "def", TypeString, "name flag")
+		err := cl.Parse(args)
 		if !errors.Is(err, ErrHelpRequested) {
-			t.Fatalf("ParseE(%v) err = %v, want ErrHelpRequested", args, err)
+			t.Fatalf("Parse(%v) err = %v, want ErrHelpRequested", args, err)
 		}
 		if count := strings.Count(buf.String(), "Usage:"); count != 1 {
-			t.Fatalf("ParseE(%v) printed usage %d times: %q", args, count, buf.String())
+			t.Fatalf("Parse(%v) printed usage %d times: %q", args, count, buf.String())
 		}
 	}
 
@@ -122,7 +122,7 @@ func TestRunContextHelpCommandReturnsNil(t *testing.T) {
 }
 
 func TestRunContextVersionOutput(t *testing.T) {
-	t.Setenv(Ko_Cli_Daemon_Background, "")
+	t.Setenv(DaemonBackgroundEnv, "")
 	out := &bytes.Buffer{}
 	app := New("runctx-version", WithOutput(out))
 	app.SetServ(&testServ{})
@@ -224,10 +224,10 @@ func TestLibrarySourceHasNoOsExit(t *testing.T) {
 	}
 }
 
-func TestDaemonRunCommandStartAndRestartLegacy(t *testing.T) {
+func TestDaemonRunCommandStartAndRestart(t *testing.T) {
 	resetDebugForTest(t, &bytes.Buffer{})
-	for _, command := range []string{Ko_Command_Start, Ko_Command_Restart} {
-		app := NewApp("cmd-" + command)
+	for _, command := range []string{CommandStart, CommandRestart} {
+		app := New("cmd-" + command)
 		app.SetServ(&testServ{})
 		if err := app._runCommand(command); err != nil {
 			t.Fatalf("%s error: %v", command, err)
@@ -249,12 +249,12 @@ func TestServUsageByteCheck(t *testing.T) {
 	}
 }
 
-func TestParseErrorWrapsOriginal(t *testing.T) {
+func TestParseFailureWrapsOriginal(t *testing.T) {
 	out := &bytes.Buffer{}
 	cl := NewCommandLine()
 	cl.SetOutput(out)
-	err := cl.ParseE([]string{"--name"})
+	err := cl.Parse([]string{"--name"})
 	if err == nil || !strings.Contains(fmt.Sprint(err), "not defined") {
-		t.Fatalf("ParseE error = %v", err)
+		t.Fatalf("Parse error = %v", err)
 	}
 }

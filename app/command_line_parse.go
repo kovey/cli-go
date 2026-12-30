@@ -6,11 +6,9 @@ import (
 	"strings"
 )
 
+// Parse parses args into the registered flags and commands. It returns
+// ErrHelpRequested when help output was printed.
 func (c *CommandLine) Parse(args []string) error {
-	return c.ParseE(args)
-}
-
-func (c *CommandLine) ParseE(args []string) error {
 	if c.isParsed {
 		return nil
 	}
@@ -188,13 +186,13 @@ func (c *CommandLine) parsePositional(arg string) (bool, error) {
 		return false, fmt.Errorf("arg[%s] not defined", arg)
 	}
 
-	if arg == Ko_Command_Help {
+	if arg == CommandHelp {
 		if arg == flag.name {
 			flag.value = arg
 			flag.has = true
 			c.others = append(c.others, flag)
 		} else {
-			c.others = append(c.others, &Flag{name: arg, value: arg, def: arg, t: TYPE_STRING, isArg: true, has: true})
+			c.others = append(c.others, &Flag{name: arg, value: arg, def: arg, t: TypeString, isArg: true, has: true})
 		}
 	} else {
 		flag.has = true
@@ -216,7 +214,7 @@ func (c *CommandLine) AllArgName() []string {
 
 func (c *CommandLine) hasHelp() bool {
 	for _, other := range c.others {
-		if other.name == Ko_Command_Help {
+		if other.name == CommandHelp {
 			return true
 		}
 	}
@@ -227,7 +225,7 @@ func (c *CommandLine) hasHelp() bool {
 func (c *CommandLine) Help() {
 	var argNames []string
 	for _, name := range c.AllArgName() {
-		if name == Ko_Command_Help {
+		if name == CommandHelp {
 			continue
 		}
 

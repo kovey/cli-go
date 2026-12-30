@@ -68,10 +68,7 @@ func TestOptionsApplyToConfig(t *testing.T) {
 	cfg.EnvFile = "custom.env"
 	cfg.Clock = fixedClock{now: now}
 
-	d := NewDaemonWithOptions("opt-app", WithConfig(cfg))
-	if d.legacy {
-		t.Fatal("NewDaemonWithOptions must not mark legacy")
-	}
+	d := NewDaemon("opt-app", WithConfig(cfg))
 	if d.cfg.Daemon != cfg.Daemon || d.cfg.Logger != cfg.Logger {
 		t.Fatalf("config not applied: %+v", d.cfg)
 	}
@@ -88,7 +85,7 @@ func TestOptionsApplyToConfig(t *testing.T) {
 		t.Fatal("clock option not honored")
 	}
 
-	d2 := NewDaemonWithOptions("opt-app2",
+	d2 := NewDaemon("opt-app2",
 		WithDaemonConfig(DaemonConfig{StartTimeout: 55 * time.Millisecond, StartPollInterval: 7 * time.Millisecond}),
 		WithOutput(&bytes.Buffer{}),
 		WithErrorOutput(&bytes.Buffer{}),
@@ -103,38 +100,47 @@ func TestOptionsApplyToConfig(t *testing.T) {
 		t.Fatalf("options not applied: %+v", d2.cfg)
 	}
 
-	d3 := NewDaemonWithOptions("opt-app3", WithEnvFile("x.env"), WithoutEnv())
+	d3 := NewDaemon("opt-app3", WithEnvFile("x.env"), WithoutEnv())
 	if d3.cfg.EnvFile != "" {
 		t.Fatalf("WithoutEnv EnvFile = %q, want empty", d3.cfg.EnvFile)
 	}
 }
 
-func TestLegacyNewDaemonUsesZeroConfigAndFallsBack(t *testing.T) {
-	oldStart := daemonStartTimeout
-	daemonStartTimeout = 42 * time.Millisecond
-	t.Cleanup(func() {
-		daemonStartTimeout = oldStart
-	})
-
-	legacy := NewDaemon("legacy-app")
-	if !legacy.legacy || legacy.cfg.Daemon != (DaemonConfig{}) || legacy.cfg.EnvFile != ".env" {
-		t.Fatalf("legacy NewDaemon config = %+v legacy=%v", legacy.cfg, legacy.legacy)
+func TestNewDaemonUsesDefaultConfig(t *testing.T) {
+	d := NewDaemon("default-app")
+	if d.cfg.Daemon != DefaultConfig().Daemon {
+		t.Fatalf("NewDaemon config = %+v, want DefaultConfig", d.cfg.Daemon)
 	}
-	if legacy.startTimeout() != 42*time.Millisecond || legacy.startPollInterval() != daemonStartTicker {
-		t.Fatalf("legacy fallback failed: %s/%s", legacy.startTimeout(), legacy.startPollInterval())
+	if d.cfg.EnvFile != ".env" {
+		t.Fatalf("NewDaemon EnvFile = %q, want .env", d.cfg.EnvFile)
+	}
+	if d.startTimeout() != defaultStartTimeout || d.startPollInterval() != defaultStartPollInterval {
+		t.Fatalf("default accessors mismatch: %s/%s", d.startTimeout(), d.startPollInterval())
 	}
 
-	modern := NewDaemonWithOptions("modern-app")
-	if modern.legacy {
-		t.Fatal("NewDaemonWithOptions should not be legacy")
-	}
-	if modern.startTimeout() != 10*time.Second {
-		t.Fatalf("default config startTimeout = %s, want 10s", modern.startTimeout())
+	a := New("new-app")
+	if a.cfg.Daemon != DefaultConfig().Daemon {
+		t.Fatalf("New config = %+v, want DefaultConfig", a.cfg.Daemon)
 	}
 }
 
-func TestDaemonAccessorConfigAndFallback(t *testing.T) {
+func TestZeroConfigDaemonAccessorDefaults(t *testing.T) {
+	d := newDaemon("zero-config", Config{})
+	if d.startTimeout() != defaultStartTimeout || d.startPollInterval() != defaultStartPollInterval ||
+		d.stopTimeout() != defaultStopTimeout || d.healthCheckInterval() != defaultHealthCheckInterval ||
+		d.healthFailureThreshold() != defaultHealthFailureThreshold ||
+		d.parentPollInterval() != defaultParentPollInterval ||
+		d.envReloadInterval() != defaultEnvReloadInterval {
+		t.Fatalf("zero config accessors mismatch: start=%s poll=%s stop=%s health=%s/%d parent=%s env=%s",
+			d.startTimeout(), d.startPollInterval(), d.stopTimeout(),
+			d.healthCheckInterval(), d.healthFailureThreshold(),
+			d.parentPollInterval(), d.envReloadInterval())
+	}
+}
+
+func TestDaemonAccessorConfigAndDefaults(t *testing.T) {
 	cfg := DefaultConfig()
+	cfg.Daemon.StartTimeout = 10 * time.Millisecond
 	cfg.Daemon.StopTimeout = 11 * time.Millisecond
 	cfg.Daemon.ShutdownTimeout = 12 * time.Millisecond
 	cfg.Daemon.HealthCheckInterval = 13 * time.Millisecond
@@ -142,9 +148,10 @@ func TestDaemonAccessorConfigAndFallback(t *testing.T) {
 	cfg.Daemon.ParentPollInterval = 14 * time.Millisecond
 	cfg.Daemon.EnvReloadInterval = 15 * time.Millisecond
 
-	d := NewDaemonWithOptions("accessor-app", WithConfig(cfg))
-	if d.stopTimeout() != 11*time.Millisecond || d.shutdownTimeout() != 12*time.Millisecond {
-		t.Fatal("stop/shutdown accessor mismatch")
+	d := NewDaemon("accessor-app", WithConfig(cfg))
+	if d.startTimeout() != 10*time.Millisecond || d.stopTimeout() != 11*time.Millisecond ||
+		d.shutdownTimeout() != 12*time.Millisecond {
+		t.Fatal("start/stop/shutdown accessor mismatch")
 	}
 	if d.healthCheckInterval() != 13*time.Millisecond || d.healthFailureThreshold() != 4 {
 		t.Fatal("health accessor mismatch")
@@ -153,9 +160,12 @@ func TestDaemonAccessorConfigAndFallback(t *testing.T) {
 		t.Fatal("poll accessor mismatch")
 	}
 
-	legacy := NewDaemon("accessor-legacy")
-	if legacy.clock() == nil {
-		t.Fatal("legacy clock fallback is nil")
+	zero := newDaemon("accessor-zero", Config{})
+	if zero.clock() == nil {
+		t.Fatal("zero config clock fallback is nil")
+	}
+	if zero.startTimeout() != defaultStartTimeout || zero.stopTimeout() != defaultStopTimeout {
+		t.Fatal("zero config accessors must use constant defaults")
 	}
 }
 
@@ -165,8 +175,8 @@ func TestMultiInstanceIsolation(t *testing.T) {
 	a := New("app-a", WithOutput(bufA))
 	b := New("app-b", WithOutput(bufB))
 
-	a.FlagLong("mode", "a-mode", TYPE_STRING, "mode for a")
-	b.FlagLong("mode", "b-mode", TYPE_STRING, "mode for b")
+	a.FlagLong("mode", "a-mode", TypeString, "mode for a")
+	b.FlagLong("mode", "b-mode", TypeString, "mode for b")
 
 	fa, err := a.Get("mode")
 	if err != nil || fa.String() != "a-mode" {
@@ -177,7 +187,7 @@ func TestMultiInstanceIsolation(t *testing.T) {
 		t.Fatalf("app-b mode = %v err=%v", fb, err)
 	}
 
-	if err := a.getCmdLine().ParseE([]string{"--mode=override"}); err != nil {
+	if err := a.getCmdLine().Parse([]string{"--mode=override"}); err != nil {
 		t.Fatalf("app-a parse error: %v", err)
 	}
 	if fa.String() != "override" || fb.String() != "b-mode" {
@@ -192,22 +202,8 @@ func TestMultiInstanceIsolation(t *testing.T) {
 	if !strings.Contains(bufB.String(), "command line of app-b") || strings.Contains(bufB.String(), "app-a") {
 		t.Fatalf("app-b help output polluted: %q", bufB.String())
 	}
-	if commandLine.Get("mode") != nil {
-		t.Fatal("global command line was polluted by instance flags")
-	}
-	if GetHelp().AppName == "app-a" || GetHelp().AppName == "app-b" {
-		t.Fatalf("global help app name polluted: %q", GetHelp().AppName)
-	}
-}
-
-func TestNewAndNewAppLegacyDifference(t *testing.T) {
-	legacy := NewApp("legacy-new")
-	if !legacy.legacy || legacy.cfg.Daemon != (DaemonConfig{}) {
-		t.Fatalf("NewApp should use legacy zero config: %+v", legacy.cfg)
-	}
-	modern := New("modern-new")
-	if modern.legacy || modern.cfg.Daemon.StartTimeout != 10*time.Second {
-		t.Fatalf("New should use default config: %+v", modern.cfg)
+	if a.getCmdLine() == b.getCmdLine() || a.getCmdLine().help == b.getCmdLine().help {
+		t.Fatal("instances must not share command line or help state")
 	}
 }
 
@@ -242,7 +238,7 @@ func TestEnvFileOptions(t *testing.T) {
 	}
 }
 
-func TestRestartAccessorsAndLegacyFallback(t *testing.T) {
+func TestRestartAccessorsAndDefaults(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Daemon.RestartInitial = 11 * time.Millisecond
 	cfg.Daemon.RestartMax = 22 * time.Millisecond
@@ -252,7 +248,7 @@ func TestRestartAccessorsAndLegacyFallback(t *testing.T) {
 	cfg.Daemon.RestartMaxCount = 7
 	cfg.Daemon.RestartWindow = 44 * time.Millisecond
 
-	d := NewDaemonWithOptions("restart-accessor", WithConfig(cfg))
+	d := NewDaemon("restart-accessor", WithConfig(cfg))
 	if d.restartInitial() != 11*time.Millisecond || d.restartMax() != 22*time.Millisecond ||
 		d.restartJitter() != 0.33 || d.healthyUptime() != 33*time.Millisecond ||
 		d.restartPolicy() != RestartNever || d.restartMaxCount() != 7 ||
@@ -260,36 +256,13 @@ func TestRestartAccessorsAndLegacyFallback(t *testing.T) {
 		t.Fatal("configured restart accessors mismatch")
 	}
 
-	oldStart := daemonStartTimeout
-	oldStop := daemonStopTimeout
-	oldHealthInterval := daemonHealthCheckInterval
-	oldHealthThreshold := daemonHealthFailureThreshold
-	oldParentPoll := workerParentPollInterval
-	daemonStartTimeout = 71 * time.Millisecond
-	daemonStopTimeout = 72 * time.Millisecond
-	daemonHealthCheckInterval = 73 * time.Millisecond
-	daemonHealthFailureThreshold = 6
-	workerParentPollInterval = 74 * time.Millisecond
-	t.Cleanup(func() {
-		daemonStartTimeout = oldStart
-		daemonStopTimeout = oldStop
-		daemonHealthCheckInterval = oldHealthInterval
-		daemonHealthFailureThreshold = oldHealthThreshold
-		workerParentPollInterval = oldParentPoll
-	})
-
-	legacy := NewDaemon("legacy-restart-accessor")
-	if legacy.startTimeout() != 71*time.Millisecond || legacy.stopTimeout() != 72*time.Millisecond ||
-		legacy.healthCheckInterval() != 73*time.Millisecond || legacy.healthFailureThreshold() != 6 ||
-		legacy.parentPollInterval() != 74*time.Millisecond {
-		t.Fatal("legacy duration accessors did not fall back to package vars")
-	}
-	if legacy.shutdownTimeout() != defaultShutdownTimeout ||
-		legacy.restartInitial() != defaultRestartInitial || legacy.restartMax() != defaultRestartMax ||
-		legacy.restartJitter() != 0 || legacy.healthyUptime() != defaultHealthyUptime ||
-		legacy.restartPolicy() != RestartAlways || legacy.restartMaxCount() != 0 ||
-		legacy.restartWindow() != 0 || legacy.envReloadInterval() != time.Second {
-		t.Fatal("legacy restart accessors did not fall back to defaults")
+	zero := newDaemon("zero-restart-accessor", Config{})
+	if zero.shutdownTimeout() != defaultShutdownTimeout ||
+		zero.restartInitial() != defaultRestartInitial || zero.restartMax() != defaultRestartMax ||
+		zero.restartJitter() != 0 || zero.healthyUptime() != defaultHealthyUptime ||
+		zero.restartPolicy() != RestartAlways || zero.restartMaxCount() != 0 ||
+		zero.restartWindow() != 0 || zero.envReloadInterval() != time.Second {
+		t.Fatal("zero config restart accessors did not fall back to constants")
 	}
 
 	var nilDaemon *Daemon
@@ -299,19 +272,18 @@ func TestRestartAccessorsAndLegacyFallback(t *testing.T) {
 	}
 }
 
-func TestConfigParentPollIntervalWinsOverLegacy(t *testing.T) {
+func TestConfigParentPollInterval(t *testing.T) {
 	resetDebugSafeForTest(t)
 	var calls int32
-	setParentWatchForTest(t, time.Hour, func() int {
+	cfg := DefaultConfig()
+	cfg.Daemon.ParentPollInterval = 5 * time.Millisecond
+	d := NewDaemon("config-parent-poll", WithConfig(cfg))
+	d.parentPID = func() int {
 		if atomic.AddInt32(&calls, 1) == 1 {
 			return 1000
 		}
 		return 2000
-	})
-
-	cfg := DefaultConfig()
-	cfg.Daemon.ParentPollInterval = 5 * time.Millisecond
-	d := NewDaemonWithOptions("config-parent-poll", WithConfig(cfg))
+	}
 	d.isBackground = true
 	done := make(chan struct{})
 	go func() {
@@ -324,8 +296,8 @@ func TestConfigParentPollIntervalWinsOverLegacy(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("watchParent did not honor configured ParentPollInterval")
 	}
-	if !errors.Is(d.getChildRunErr(), Err_App_Parent_Exited) {
-		t.Fatalf("childRunErr = %v, want Err_App_Parent_Exited", d.getChildRunErr())
+	if !errors.Is(d.getChildRunErr(), ErrAppParentExited) {
+		t.Fatalf("childRunErr = %v, want ErrAppParentExited", d.getChildRunErr())
 	}
 }
 

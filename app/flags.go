@@ -29,7 +29,7 @@ func (f *Flags) Get(parents ...string) *Flag {
 	var last *Flag
 	count := len(parents)
 	for _, name := range parents {
-		if name == Ko_Command_Help && count > 1 {
+		if name == CommandHelp && count > 1 {
 			continue
 		}
 

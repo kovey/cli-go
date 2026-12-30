@@ -30,7 +30,7 @@ func TestApplyJitterBounds(t *testing.T) {
 		t.Fatalf("zero jitter delay = %s, want %s", got, base)
 	}
 	if got := sup.restartDelay(0, 0); got != backoffAfterExit(0, 0, sup.healthyUptime, sup.restartInitial, sup.restartMax) {
-		t.Fatalf("zero jitter restartDelay = %s, want legacy backoff", got)
+		t.Fatalf("zero jitter restartDelay = %s, want default backoff", got)
 	}
 
 	sup.restartJitter = 0.5
@@ -186,7 +186,7 @@ func TestNewDaemonSupervisorConfigWiring(t *testing.T) {
 	cfg.Daemon.RestartMaxCount = 5
 	cfg.Daemon.RestartWindow = 66 * time.Millisecond
 
-	d := NewDaemonWithOptions("sup-config-wire", WithConfig(cfg))
+	d := NewDaemon("sup-config-wire", WithConfig(cfg))
 	sup := newDaemonSupervisor(d)
 	if sup.restartInitial != 11*time.Millisecond || sup.restartMax != 22*time.Millisecond ||
 		sup.restartJitter != 0.25 || sup.healthyUptime != 33*time.Millisecond ||
@@ -195,13 +195,13 @@ func TestNewDaemonSupervisorConfigWiring(t *testing.T) {
 		t.Fatalf("supervisor config not wired: %+v", sup)
 	}
 
-	legacy := NewDaemon("sup-legacy-wire")
-	legacySup := newDaemonSupervisor(legacy)
-	if legacySup.restartInitial != defaultRestartInitial || legacySup.restartMax != defaultRestartMax ||
-		legacySup.restartJitter != 0 || legacySup.healthyUptime != defaultHealthyUptime ||
-		legacySup.shutdownTimeout != defaultShutdownTimeout || legacySup.policy != RestartAlways ||
-		legacySup.maxRestarts != 0 || legacySup.restartWindow != 0 {
-		t.Fatalf("legacy supervisor defaults mismatch: %+v", legacySup)
+	defaultDaemon := NewDaemon("sup-default-wire")
+	defaultSup := newDaemonSupervisor(defaultDaemon)
+	if defaultSup.restartInitial != defaultRestartInitial || defaultSup.restartMax != defaultRestartMax ||
+		defaultSup.restartJitter != 0 || defaultSup.healthyUptime != defaultHealthyUptime ||
+		defaultSup.shutdownTimeout != defaultShutdownTimeout || defaultSup.policy != RestartAlways ||
+		defaultSup.maxRestarts != 0 || defaultSup.restartWindow != 0 {
+		t.Fatalf("default supervisor defaults mismatch: %+v", defaultSup)
 	}
 }
 
@@ -321,8 +321,8 @@ func TestSupervisorCrashLoopPreservesState(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- sup.run() }()
 	err := waitSupervisorDone(t, done, 5*time.Second)
-	if !errors.Is(err, Err_App_CrashLoop) || !errors.Is(err, ErrAppCrashLoop) {
-		t.Fatalf("crash-loop err = %v, want Err_App_CrashLoop", err)
+	if !errors.Is(err, ErrAppCrashLoop) {
+		t.Fatalf("crash-loop err = %v, want ErrAppCrashLoop", err)
 	}
 	if !strings.Contains(err.Error(), "2 restarts in 1s") {
 		t.Fatalf("crash-loop err = %v, want restart window details", err)

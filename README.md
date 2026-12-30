@@ -3,7 +3,7 @@
 [![Go Version](https://img.shields.io/badge/Go-%3E%3D%201.23-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![Test](https://github.com/kovey/cli-go/actions/workflows/test.yml/badge.svg)](https://github.com/kovey/cli-go/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v2.0.0-blue.svg)](https://github.com/kovey/cli-go/releases)
+[![Version](https://img.shields.io/badge/version-v2.1.0-blue.svg)](https://github.com/kovey/cli-go/releases)
 
 An embedded framework for single-machine Go CLI applications on Unix-like systems (Linux/macOS; Windows is not supported): hierarchical subcommands and typed flags, help and version output, `.env` configuration, terminal rendering, and a built-in lightweight supervisor for daemon mode with a worker control channel, heartbeat watchdog, configurable restart policies, PID session identity, and a schema v2 state file.
 
@@ -13,21 +13,21 @@ An embedded framework for single-machine Go CLI applications on Unix-like system
 
 - **Per-instance configuration** — `app.New(name, opts...)` with `DefaultConfig`, `Config`, `DaemonConfig` and functional options (`WithConfig`, `WithDaemonConfig`, `WithLogger`, `WithOutput`, `WithErrorOutput`, `WithEnvFile`, `WithoutEnv`, `WithClock`)
 - **Multi-instance isolation** — every `App`/`Daemon` owns its `CommandLine`, help state, context and configuration; multiple apps can coexist in one process without global command-line pollution
-- **Error-returning API** — `CommandLine.Parse`/`ParseE` return `error` (`ErrHelpRequested` for help), `Run`/`RunContext` return `error`; library code never calls `os.Exit`
+- **Error-returning API** — `CommandLine.Parse` returns `error` (`ErrHelpRequested` for help), `Run`/`RunContext` return `error`; library code never calls `os.Exit`
 - **Hierarchical subcommands** — positional commands nested arbitrarily deep, with flags scoped per level and root fallback
 - **Short & long flags** — typed values (`string`, `int`, `float64`, `bool`) and presence-only flags
 - **Typed safe getters** — `GetString`/`GetInt`/`GetBool`/`GetFloat` return errors instead of panicking
-- **Idiomatic aliases** — `TypeString`/`TypeInt`/`TypeBool`/`TypeFloat`, `CommandStart`/`CommandStop`/…, `ErrAppInit`/`ErrAppCrashLoop`/… alongside the legacy `TYPE_*`/`Ko_Command_*`/`Err_App_*` names
+- **Primary v2 names** — `TypeString`/`TypeInt`/`TypeBool`/`TypeFloat`, `CommandStart`/`CommandStop`/…, `ErrAppInit`/`ErrAppCrashLoop`/…, `DaemonBackgroundEnv`, `CleanDefault`/`CleanHelp`/`CleanVersion`; the v1 compatibility layer is fully removed in v2.1.0
 - **Small capability interfaces** — `AppInterface` is composed from `FlagRegistrar`, `FlagReader`, `ContextProvider`, `ChildRunner`, `CommandLineCleaner`
 - **Built-in daemon lifecycle** — launcher → supervisor → worker, atomic PID records with supervisor/worker session ids, readiness handshake (`start --daemon` waits for pid liveness and `ready==true`), graceful stop with timeout and `SIGKILL` process-group fallback, stale/corrupt PID cleanup
 - **Supervisor ↔ worker control channel** — local Unix socket (`ctl.sock`, mode `0600`) carrying `hello`/`heartbeat`/`status`/`exit` messages; failures only warn and never block the worker
 - **Heartbeat watchdog** — worker heartbeats every 1s by default; the supervisor kills the worker process group after `HeartbeatTimeout` (default 5s) and follows the normal restart policy
 - **Configurable restart policy** — exponential backoff with optional jitter, `RestartAlways`/`RestartOnFailure`/`RestartNever`, `RestartMaxCount` + `RestartWindow` window with crash-loop detection (`ErrAppCrashLoop`, status `crash-loop`)
-- **Schema v2 daemon state** — atomic `<pidfile>.state.json` with status, ready/healthy flags, last heartbeat, last errors and timestamps; `LoadDaemonState`/`Daemon.State`, with 0/1 schema compatibility
+- **Schema v2 daemon state** — atomic `<pidfile>.state.json` with status, ready/healthy flags, last heartbeat, last errors and timestamps; `LoadDaemonState`/`Daemon.State`, strictly accepting `schema_version == 2` (0/1/3 and missing versions are rejected)
 - **Optional Health/Ready callbacks** — `HealthInterface`, `ReadyInterface`, thread-safe `ServiceStatus`; bare services without the interfaces are treated as ready/healthy
 - **Worker parent-process watch** — a background worker notices when its supervisor/parent is gone and exits gracefully
 - **Injectable Logger/Output/Clock** — core daemon lifecycle logs go through `Logger` (default debug-go adapter); CLI output goes through `Config.Output` and `Config.ErrorOutput` stores the error output target; `Clock` is injectable for deterministic `.env` load timestamps
-- **Atomic `.env` parsing** — `env.Load` parses and validates the whole file before applying anything; supports `export`, single/double quotes, key validation, comments, duplicate keys (last wins), and concurrent access via `sync.Mutex`; the `app` package has no `init` side effect (constructors load `Config.EnvFile` explicitly)
+- **Atomic `.env` parsing** — `env.Load` parses and validates the whole file before applying anything; supports `export`, single/double quotes, key validation, comments, duplicate keys (last wins), and concurrent access via `sync.Mutex`; non-quoted values keep interior spaces and `=` characters and only have surrounding whitespace trimmed; the `app` package has no `init` side effect (constructors load `Config.EnvFile` explicitly)
 - **Terminal tables, writer-aware status lines & Wrap** — bordered tables with Chinese/full-width alignment, `Println*To` writer variants, `Table.ShowTo`, and `Wrap.Columns()`/`Wrap.Lines()`
 - **Optional async logging** — enabled with `DEBUG_ASYNC_OPEN=On` and `LOG_DIR`
 - **Engineering hardening** — fuzz seed tests for flag and env parsing, real-binary daemon E2E test, race/coverage-threshold/example-build checks in CI
@@ -122,10 +122,10 @@ $ go run main.go --name=Kovey
 Hello, Kovey!
 ```
 
-The legacy v1 API remains available (with zero-value `Config` falling back to legacy defaults) and is used by the bundled examples:
+All constructors use the same configuration model: `app.New(name, opts...)` returns an `*App` and `app.NewDaemon(name, opts...)` returns a `*Daemon`; both start from `DefaultConfig()` and apply `Option`s. The bundled examples use `app.New`:
 
 ```go
-cli := app.NewApp("hello")
+cli := app.New("hello")
 cli.SetServ(&MyService{})
 if err := cli.Run(); err != nil {
 	// main decides the exit code
@@ -135,9 +135,9 @@ if err := cli.Run(); err != nil {
 
 ### Execution Order
 
-Construction (`New`, `NewApp`, `NewDaemon`, `NewDaemonWithOptions`):
+Construction (`New`, `NewDaemon`):
 
-1. Builds the per-instance configuration (`DefaultConfig` + options for `New`/`NewDaemonWithOptions`; zero `Config` with `.env` default for legacy `NewDaemon`/`NewApp`).
+1. Builds the per-instance configuration (`DefaultConfig()` plus options) and binds it to the instance.
 2. Loads `Config.EnvFile` if it exists (default `.env`; skipped by `WithoutEnv`; parse failure only warns). This happens before the name fallback so `APP_NAME` from `.env` is honored.
 3. Resolves the app name: the explicit `name`, else `APP_NAME`, else panics when both are empty.
 4. Applies `DEBUG_LEVEL` / `DEBUG_SHOW_FILE` when present.
@@ -147,10 +147,10 @@ Construction (`New`, `NewApp`, `NewDaemon`, `NewDaemonWithOptions`):
 
 1. Derives the app context from `ctx`, records the PID, and fails with an error when no service is attached.
 2. Calls `ServInterface.Flag` so the service can register flags.
-3. Parses `args` with `CommandLine.ParseE`. Parse errors are returned; `ErrHelpRequested` is treated as success (help was printed) and `RunContext` returns `nil`.
+3. Parses `args` with `CommandLine.Parse`. Parse errors are returned; `ErrHelpRequested` is treated as success (help was printed) and `RunContext` returns `nil`.
 4. Handles `-v`/`--version` in the foreground by printing name/version/author.
 5. Dispatches the command: positional `start` (default), `reload`, `stop`, `kill`, `restart`, `help`, or a custom subcommand.
-6. Runs the service lifecycle (`runService`): record start time, apply debug env, `AsyncLog`, `Init` (error aborts with `Err_App_Init`), `Ready` check + status sync, then `Run`.
+6. Runs the service lifecycle (`runService`): record start time, apply debug env, `AsyncLog`, `Init` (error aborts with `ErrAppInit`), `Ready` check + status sync, then `Run`.
 7. On exit: recover panics, cancel the context, wait for `RunChild` goroutines (bounded by `ShutdownTimeout`), send the control-channel exit reason, close the control client, and finally close async logging.
 
 CLI syntax notes:
@@ -159,7 +159,7 @@ CLI syntax notes:
 - Long value flags use `--name=value` (the `=` form is required; `--name value` is rejected).
 - Long presence flags use `--verbose`.
 - Short value flags use `-n value` (a separate value token); short presence flags use `-v`.
-- Help forms: `-h`, `--help`, `help`, `<command> help`; help is printed to the instance output and `ParseE` returns `ErrHelpRequested`.
+- Help forms: `-h`, `--help`, `help`, `<command> help`; help is printed to the instance output and `Parse` returns `ErrHelpRequested`.
 
 ---
 
@@ -221,12 +221,11 @@ type Clock interface {
 
 The injected clock is used when a default `.env` file is loaded through `env.LoadDefault(clock.Now())` so tests can control the reload timestamp deterministically. State-file timestamps continue to use UTC wall-clock time.
 
-### Legacy vs v2 Construction
+### Construction Options
 
-- `app.New(name, opts...)` always uses `DefaultConfig()` plus options.
-- `app.NewDaemonWithOptions(name, opts...)` is the daemon-level equivalent.
-- `app.NewApp(name)` and `app.NewDaemon(name)` are legacy constructors: they keep a zero-value `DaemonConfig` and fall back to the legacy package-level defaults when reading durations/thresholds, while explicitly loading the default `.env` file. This preserves v1 behavior (including the global `Usage` hook for legacy `SetServ`) without changing the new API.
-- New code should prefer `app.New` + options + `RunContext`.
+- `app.New(name, opts...)` and `app.NewDaemon(name, opts...)` both start from `DefaultConfig()` plus the supplied options; there is no zero-value configuration fallback or package-level override.
+- Per-instance tuning uses `WithConfig`, `WithDaemonConfig`, `WithLogger`, `WithOutput`, `WithErrorOutput`, `WithEnvFile`, `WithoutEnv`, or `WithClock`.
+- New code should use `app.New(name, opts...)` + options + `RunContext`.
 
 ---
 
@@ -234,7 +233,7 @@ The injected clock is used when a default `.env` file is loaded through `env.Loa
 
 ### Application (`App` / `Daemon`)
 
-`app.New(name, opts...)` returns an `*App` wrapping a `*Daemon`. `app.NewApp(name)` returns a legacy-configured `*App`. An empty name falls back to `APP_NAME` (including values loaded from the configured env file); if both are empty it panics. `App` embeds `*Daemon`, so methods such as `SetServ`, `Run`, `RunContext`, `Context`, `ServiceStatus`, `State`, `Pid` and `PidString` are promoted onto `*App`.
+`app.New(name, opts...)` returns an `*App` wrapping a `*Daemon`; `app.NewDaemon(name, opts...)` returns a `*Daemon` directly. An empty name falls back to `APP_NAME` (including values loaded from the configured env file); if both are empty it panics. `App` embeds `*Daemon`, so methods such as `SetServ`, `Run`, `RunContext`, `Context`, `ServiceStatus`, `State`, `Pid` and `PidString` are promoted onto `*App`.
 
 `AppInterface` is composed from small capability interfaces; it is passed to service callbacks:
 
@@ -262,7 +261,6 @@ type ChildRunner interface {
 
 type CommandLineCleaner interface {
 	UsageWhenErr()
-	CleanCommandLine(isCleanHelp bool) // deprecated
 	CleanCommandLineWith(flags CleanFlag)
 }
 
@@ -287,8 +285,7 @@ Common methods:
 | `Context() context.Context` | Context canceled on shutdown signals, when `Run` returns, on a health-check failure, when a background worker's parent disappears, or when the caller cancels the context passed to `RunContext`. Long-running services should wait on `Context().Done()` and return cleanly. |
 | `SetDebugLevel(t debug.DebugType)` | Set the process-wide debug-go log level (debug-go itself is global). |
 | `UsageWhenErr()` | If set, calls `serv.Usage()` when `Run` returns an error. |
-| `CleanCommandLineWith(flags CleanFlag)` | Clear all registered/parsed flags on this instance's command line, then re-register built-in version flags unless `Clean_Version` is set and help flags unless `Clean_Help` is set (`Clean_Default` = 0, `Clean_Help` = 1, `Clean_Version` = 2). |
-| `CleanCommandLine(isCleanHelp bool)` | Deprecated. Clears the instance command line and re-registers help flags only when `isCleanHelp` is false (version flags are not re-registered). Prefer `CleanCommandLineWith`. |
+| `CleanCommandLineWith(flags CleanFlag)` | Clear all registered/parsed flags on this instance's command line, then re-register built-in version flags unless `CleanVersion` is set and help flags unless `CleanHelp` is set (`CleanDefault` = 0, `CleanHelp` = 1, `CleanVersion` = 2). |
 | `RunChild(call func(AppInterface))` | Run `call` asynchronously in a loop tracked by the shutdown wait group; a normal return ends it, while a panic is recovered and retried with exponential backoff (5s initial, 60s max) until it succeeds or `Context` is canceled. Used by `ServBase.AsyncLog`. |
 
 Additional methods on `*App`/`*Daemon`:
@@ -310,7 +307,7 @@ Each app owns a `CommandLine`; it can also be constructed directly with `app.New
 cl := app.NewCommandLine()
 cl.FlagLong("name", "world", app.TypeString, "your name")
 
-err := cl.ParseE([]string{"--name=Kovey"})
+err := cl.Parse([]string{"--name=Kovey"})
 if errors.Is(err, app.ErrHelpRequested) {
 	err = nil // help was printed
 }
@@ -319,14 +316,13 @@ if errors.Is(err, app.ErrHelpRequested) {
 | Method | Description |
 |--------|-------------|
 | `Parse(args []string) error` | Parse arguments; returns an error on invalid input and `ErrHelpRequested` when help was printed. |
-| `ParseE(args []string) error` | Error-returning parser (same as `Parse`). |
 | `NewCommandLine() *CommandLine` | Create a standalone command line. |
 | `SetOutput(w io.Writer)` / `SetUsage(fn func())` | Bind output writer (also help writer) and custom usage callback. |
 | `CleanDefaults()` | Clear registered flags, help state and parsed args. |
 | `Flag` / `FlagLong` / `FlagNonValue` / `FlagNonValueLong` / `FlagArg` | Registration methods. |
 | `Get(names ...string) *Flag` / `Arg(index int) *Flag` / `Args() []*Flag` | Lookup registered flags, positional argument at index, and the parsed positional list. |
 
-Package-level `PrintDefaults()`, `GetHelp()` and the `Usage` variable remain for legacy compatibility; per-instance apps use their own command line instead.
+Each instance owns its `CommandLine` and help state; there are no package-level command-line singletons or global parse/help helpers. Instance help is printed through `CommandLine.Help()`, and the default instance usage output is wired through `SetUsage`.
 
 ### Service (`ServInterface`)
 
@@ -335,13 +331,13 @@ Implement `app.ServInterface`; embed `app.ServBase` for default implementations 
 | Method | Signature | When it is called / what it does |
 |--------|-----------|----------------------------------|
 | `Flag` | `Flag(AppInterface) error` | Before argument parsing — register flags and subcommands here. |
-| `Init` | `Init(AppInterface) error` | After parsing/dispatch and before `Ready`/`Run`. An error aborts startup with `Err_App_Init`. |
+| `Init` | `Init(AppInterface) error` | After parsing/dispatch and before `Ready`/`Run`. An error aborts startup with `ErrAppInit`. |
 | `Run` | `Run(AppInterface) error` | Main application logic; its error is returned by `RunContext`/`Run`. |
 | `AsyncLog` | `AsyncLog(AppInterface)` | Before `Init`; the `ServBase` implementation starts async logging when enabled. |
 | `AsyncLogClose` | `AsyncLogClose(AppInterface)` | Called during shutdown after the context is canceled and `RunChild` goroutines finished. |
 | `Reload` | `Reload(AppInterface) error` | On `SIGUSR1` (hot reload). |
-| `Panic` | `Panic(AppInterface)` | After a panic is recovered from `Run` (error becomes `Err_App_Run`). |
-| `Usage` | `Usage()` | Usage/help output; also called on a `Run` error when `UsageWhenErr()` was set. |
+| `Panic` | `Panic(AppInterface)` | After a panic is recovered from `Run` (error becomes `ErrAppRun`). |
+| `Usage` | `Usage()` | Usage/help output hook; called on a `Run` error when `UsageWhenErr()` was set. `ServBase.Usage` is a no-op default, and custom `Usage` overrides are wired through `SetServ`. |
 | `PidFile` | `PidFile(AppInterface) string` | PID file path; the `ServBase` implementation uses `PID_FILE` or `<cwd>/<appname>.run.pid`. |
 | `Version` | `Version() string` | Version shown by `-v`/`--version` (default `0.0.0`). |
 | `Author` | `Author() string` | Author shown by `-v`/`--version` (default `kovey`). |
@@ -384,16 +380,16 @@ $ ./app create build --to-user=kovey
 
 Flag lookup first tries the current positional path and then falls back to root. Positional commands themselves must appear before flags in the argument list (for example `app create --path=/tmp`).
 
-#### Flag Types and Idiomatic Aliases
+#### Flag Types
 
 ```go
-app.TypeString  // alias of app.TYPE_STRING
-app.TypeInt     // alias of app.TYPE_INT
-app.TypeBool    // alias of app.TYPE_BOOL (parsed with strconv.ParseBool)
-app.TypeFloat   // alias of app.TYPE_FLOAT
+app.TypeString  // string flag type
+app.TypeInt     // int flag type
+app.TypeBool    // bool flag type (parsed with strconv.ParseBool)
+app.TypeFloat   // float64 flag type
 ```
 
-Legacy `TYPE_STRING`, `TYPE_INT`, `TYPE_BOOL`, `TYPE_FLOAT` remain available. Built-in command name constants also have idiomatic aliases: `CommandStart`/`CommandReload`/`CommandStop`/`CommandKill`/`CommandRestart`/`CommandDaemon`/`CommandHelp` alongside `Ko_Command_Start`, `Ko_Command_Reload`, and so on.
+Built-in command name constants: `CommandStart`, `CommandReload`, `CommandStop`, `CommandKill`, `CommandRestart`, `CommandDaemon`, `CommandHelp`. The daemon background environment variable name is `DaemonBackgroundEnv` (`KO_CLI_DAEMON_BACKGROUND`).
 
 #### Retrieving Values
 
@@ -453,19 +449,18 @@ Notes:
 - `GetInt`/`GetBool`/`GetFloat` reject positional arguments with an error.
 - A non-value flag returns a "does not accept a value" error.
 
-#### Errors and Aliases
+#### Errors
 
-| Idiomatic name | Legacy name | Meaning |
-|----------------|-------------|---------|
-| `ErrAppInit` | `Err_App_Init` | Service `Init` failed |
-| `ErrAppRun` | `Err_App_Run` | Service `Run` panicked |
-| `ErrNotRestart` | `Err_Not_Restart` | Service requested no restart (legacy sentinel) |
-| `ErrAppProcessExitUnexpected` | `Err_App_Process_Exit_Unexpected` | Unexpected process exit (legacy sentinel) |
-| `ErrAppUnhealthy` | `Err_App_Unhealthy` | Consecutive health failures reached the threshold |
-| `ErrAppParentExited` | `Err_App_Parent_Exited` | Background worker's parent process changed |
-| `ErrAppCrashLoop` | `Err_App_CrashLoop` | Restart count exceeded the configured window limit |
-
-`ErrHelpRequested` is returned by `Parse`/`ParseE` when help was printed and treated as success by `RunContext`.
+| Name | Meaning |
+|------|---------|
+| `ErrAppInit` | Service `Init` failed |
+| `ErrAppRun` | Service `Run` panicked |
+| `ErrNotRestart` | Service requested no restart |
+| `ErrAppProcessExitUnexpected` | Unexpected process exit |
+| `ErrAppUnhealthy` | Consecutive health failures reached the threshold |
+| `ErrAppParentExited` | Background worker's parent process changed |
+| `ErrAppCrashLoop` | Restart count exceeded the configured window limit |
+| `ErrHelpRequested` | `CommandLine.Parse` printed help and requested normal exit (`RunContext` treats it as success) |
 
 ---
 
@@ -519,8 +514,8 @@ The supervisor owns a local Unix socket control channel used by its worker:
 
 ### Reliability Guarantees and Invariants
 
-- **PID identity** — the default PID file path is `<cwd>/<appname>.run.pid`, overridable via `PID_FILE` or `ServInterface.PidFile`. Files are written atomically with a same-directory temp file, `fsync`, mode `0644`, and `rename`. Normal format is `supervisor-worker-supervisorSid-workerSid` (the session ids come from `syscall.Getsid`); when no session id is available it falls back to the legacy 2-segment `supervisor-worker` or 1-segment `supervisor` format. Legacy 1/2-segment files are still parsed; other segment counts are invalid.
-- **PID liveness with PID reuse protection** — liveness requires the PID to be alive **and**, when a recorded sid is non-zero, `Getsid(pid)` to still equal that sid. A pid whose session does not match (PID reuse) is treated as stale, so signals are never sent to an unrelated process. Legacy records with sid `0` degrade to a plain liveness check.
+- **PID identity** — the default PID file path is `<cwd>/<appname>.run.pid`, overridable via `PID_FILE` or `ServInterface.PidFile`. Files are written atomically with a same-directory temp file, `fsync`, mode `0644`, and `rename`. The format is strictly four segments: `supervisor-worker-supervisorSid-workerSid` (session ids come from `syscall.Getsid`; supervisor sid must be `> 0`, worker sid must be `> 0` when `worker > 0`). Files with 1/2/3 segments, non-positive session ids, or malformed content are invalid and treated as stale/corrupt.
+- **PID liveness with PID reuse protection** — liveness requires the PID to be alive **and** its recorded session id to be positive and equal to `Getsid(pid)`. A pid whose session does not match (PID reuse) or whose recorded sid is non-positive never matches, so signals are never sent to an unrelated process.
 - **Stale/corrupt PID cleanup** — `start` removes stale or corrupt PID files before launching; `reload`/`stop`/`kill` clean stale/corrupt/reused files and report the app as not running; the supervisor acquires the file exclusively and retries once after removing a stale/corrupt leftover. Removal is owner-checked where applicable.
 - **Startup readiness handshake** — the launcher polls every `StartPollInterval` (default `100ms`, printing progress dots) until both supervisor and worker PIDs are alive (with matching sids) **and** the daemon state file has `ready: true`, bounded by `StartTimeout` (default `10s`). It fails fast if the child exits. On timeout it sends `SIGTERM` to the launcher child, waits `500ms`, then `SIGKILL`s live recorded PIDs and the child, and removes the PID file if owned.
 - **Heartbeat watchdog** — the worker sends heartbeats every `HeartbeatInterval` (default `1s`). The supervisor checks every `HeartbeatInterval`; if the worker has been alive but silent for more than `HeartbeatTimeout` (default `5s`), it records the reason `worker heartbeat timeout after <timeout>`, logs an error, and `SIGKILL`s the worker process group. The exit then flows through normal backoff/restart policy handling, and the timeout reason is recorded in `last_exit_error`.
@@ -531,7 +526,7 @@ The supervisor owns a local Unix socket control channel used by its worker:
   - Backoff starts at `RestartInitial` (default `1s`) and doubles up to `RestartMax` (default `30s`), resetting to `RestartInitial` after a worker stayed up for at least `HealthyUptime` (default `60s`). Jitter (`RestartJitter`, clamped to `[0,1]`) scales the delay by a random factor in `[1-jitter, 1+jitter]`; the result is clamped to `RestartMax`, and `0` jitter keeps the exact deterministic backoff.
   - With `RestartMaxCount > 0`, restart timestamps are counted inside the sliding `RestartWindow` (`0` means no pruning). Exceeding the limit enters crash-loop handling: status becomes `crash-loop`, the supervisor returns an error wrapping `ErrAppCrashLoop` (`<n> restarts in <window>: <last error>`), keeps the state file for diagnosis, and removes the PID file. Worker startup failures also schedule a restart; a PID file write failure stops the supervisor.
 - **Graceful shutdown order** — `runService` registers `shutdownService` and then `recoverRunService`, so on exit the order is:
-  1. Recover from a panic (`run.Panic`, set `Err_App_Run`, call `serv.Panic`), logging the total run time.
+  1. Recover from a panic (`run.Panic`, set `ErrAppRun`, call `serv.Panic`), logging the total run time.
   2. Cancel the app context (`term()`).
   3. Wait for `RunChild` goroutines, bounded by `ShutdownTimeout` (default `25s`); a timeout logs a warning and does not block forever.
   4. Send the control-channel `exit` reason (when there is a child run error) and close the control client.
@@ -540,7 +535,7 @@ The supervisor owns a local Unix socket control channel used by its worker:
 - **Signals** — foreground processes and background workers handle `SIGINT`/`SIGTERM` (cancel the context for graceful shutdown), `SIGUSR1` (call `Reload`), and `SIGUSR2` (accepted, no worker-side action). The supervisor handles `SIGINT`/`SIGTERM` for graceful shutdown and forwards `SIGUSR1`/`SIGUSR2` to the worker; if no worker is running, `SIGUSR1` triggers `Reload` directly.
 - **Parent process watch** — a background worker polls `os.Getppid()` every `ParentPollInterval` (default `1s`). When the parent PID changes (the supervisor disappeared), the worker logs a warning, records `ErrAppParentExited`, and cancels its context so it can exit gracefully. Foreground applications do not enable this watcher.
 - **`.env` reload** — the supervisor and the foreground/worker event loops call `loadEnv` every `EnvReloadInterval` (default `1s`), checking `env.HasEnv()` for `.env` changes and reloading via `env.LoadDefault`.
-- **No `os.Exit` in library code** — `Run`, `RunContext`, `Parse` and `ParseE` return errors (or `nil` after help). Background worker/supervisor errors are returned to the caller, and `main` decides the exit code (the bundled examples do `os.Exit(1)` on error).
+- **No `os.Exit` in library code** — `Run`, `RunContext`, and `CommandLine.Parse` return errors (or `nil` after help). Background worker/supervisor errors are returned to the caller, and `main` decides the exit code (the bundled examples do `os.Exit(1)` on error).
 - **Graceful exit requirement** — services that run long-lived loops must observe `Context().Done()` and return; otherwise signals, health failures, and parent-exit events cannot complete a graceful stop.
 
 ### Health & Readiness (optional)
@@ -652,7 +647,7 @@ state, err := cli.State()                          // uses the daemon's resolved
 state, err := app.LoadDaemonState("/path/app.pid") // explicit PID file path
 ```
 
-`LoadDaemonState` returns an error when the PID file path is empty, the state file is missing or unreadable, the JSON is invalid, `schema_version < 0` or `> 2` (schema `0`/`1` files are accepted for compatibility), or `supervisor_pid <= 0`.
+`LoadDaemonState` returns an error when the PID file path is empty, the state file is missing or unreadable, the JSON is invalid, `schema_version != 2` (only schema version `2` is accepted; missing, `0`, `1`, `3` and negative values are rejected), or `supervisor_pid <= 0`.
 
 ### Deployment Boundary
 
@@ -671,8 +666,7 @@ This is an **embedded single-machine supervisor**, not a general-purpose process
 
 The `app` package no longer loads `.env` in `init`, so importing it has no environment side effects. Env loading happens explicitly when an `App`/`Daemon` is constructed:
 
-- `New`, `NewApp`, `NewDaemon`, and `NewDaemonWithOptions` load `Config.EnvFile` once during construction. The default is `".env"`; `WithoutEnv()` disables loading (`EnvFile = ""`).
-- Legacy `NewDaemon`/`NewApp` explicitly set `EnvFile` to `".env"` while keeping a zero `DaemonConfig`; `WithEnvFile` loads a custom path once.
+- `New` and `NewDaemon` load `Config.EnvFile` once during construction. The default is `".env"`; `WithoutEnv()` disables loading (`EnvFile = ""`); `WithEnvFile` loads a custom path once.
 - A missing file is ignored silently; when the file exists, load/parse failures only log a warning and never block startup.
 - Existing process environment variables are overwritten by loaded values via `os.Setenv`.
 - At runtime, the supervisor and foreground/worker event loops check the default `.env` every `EnvReloadInterval` (default `1s`): `env.HasEnv()` reports whether `.env` is newer than the last recorded load timestamp and `env.LoadDefault(now)` reloads it. A custom `WithEnvFile` path is loaded only once at construction.
@@ -701,7 +695,7 @@ Rules:
 - Lines may start with `export ` (the prefix is stripped; `export` with no assignment is an error).
 - A non-empty non-comment line must contain `=`; anything else is a parse error.
 - Keys are trimmed and must match `[A-Za-z_][A-Za-z0-9_]*`.
-- Unquoted values are trimmed; when a value contains `=`, the line is split on the first `=`, each side-part is trimmed, and the value parts are re-joined with `=` (so `http://example.com?a=1&b=2` is preserved).
+- Unquoted values have only their surrounding whitespace trimmed; interior spaces and `=` characters are preserved verbatim. For example, `EQ_SPACE_KEY = val1 = val2 = val3` sets `EQ_SPACE_KEY` to `val1 = val2 = val3`.
 - Empty values (`KEY=`) are valid and set the variable to the empty string.
 - Double-quoted values support Go-style escapes via `strconv.Unquote`; single-quoted values are taken literally except `\'` which yields `'`. Unterminated quotes or trailing content after a closing quote are errors.
 - Duplicate keys are applied in file order, so the last value wins.
@@ -717,7 +711,7 @@ import (
 	"github.com/kovey/cli-go/env"
 )
 
-name, err := env.Get("APP_NAME")        // string, or Err_Key_Not_Found when unset
+name, err := env.Get("APP_NAME")        // string, or ErrKeyNotFound when unset
 status, err := env.GetInt("APP_STATUS") // int
 price, err := env.GetFloat("APP_PRICE") // float64
 open, err := env.GetBool("APP_OPEN")    // bool (strconv.ParseBool)
@@ -728,7 +722,7 @@ changed := env.HasEnv()            // ".env" exists and its mtime is newer than 
 exists := env.CheckDefault()       // ".env" exists as a regular file
 ```
 
-Constants: `env.Default` (`".env"`), `env.Err_Key_Not_Found` with idiomatic alias `env.ErrKeyNotFound`. An empty file returns `nil` from `Load`/`LoadDefault`, and a missing file returns an error without changing the environment.
+Constants: `env.Default` (`".env"`), `env.ErrKeyNotFound` (the single not-found error sentinel). An empty file returns `nil` from `Load`/`LoadDefault`, and a missing file returns an error without changing the environment.
 
 ### Configuration Environment Variables
 
@@ -877,7 +871,7 @@ cli := app.New("hello",
 )
 ```
 
-Multiple apps in the same process keep independent command lines, contexts, loggers and output writers; legacy package-level `Usage` is only touched by legacy `SetServ`.
+Multiple apps in the same process keep independent command lines, contexts, loggers and output writers; there is no package-level command-line state.
 
 ---
 
@@ -886,16 +880,15 @@ Multiple apps in the same process keep independent command lines, contexts, logg
 ```
 cli-go/
 ├── app/
-│   ├── app.go                  # App/AppInterface capability interfaces, New/NewApp, CleanFlag
+│   ├── app.go                  # App/AppInterface capability interfaces, New, CleanFlag
 │   ├── options.go              # Config, DaemonConfig, DefaultConfig, Option constructors, Clock
 │   ├── logger.go               # Logger interface and default debug-go adapter
 │   ├── output.go               # Per-instance output writers and status helpers
-│   ├── compat_names.go         # Idiomatic aliases (Type*/Command*/ErrApp*)
 │   ├── server.go               # ServInterface, ServBase defaults and Health/Ready no-ops
-│   ├── flag.go / flags.go      # Flag values/accessors, types, flag tree
+│   ├── flag.go / flags.go      # Flag values/accessors, Type* constants, flag tree
 │   ├── flags_typed.go          # GetString/GetInt/GetBool/GetFloat safe getters
 │   ├── command_line.go         # Per-instance CommandLine registration and validation
-│   ├── command_line_parse.go   # Argument parsing (flags, positionals, help), ParseE/ErrHelpRequested
+│   ├── command_line_parse.go   # Argument parsing (flags, positionals, help), Parse/ErrHelpRequested
 │   ├── help.go / help_arg.go / help_command.go  # Help rendering
 │   ├── daemon.go               # Daemon struct, construction, env file load, built-in registration
 │   ├── daemon_flags.go         # AppInterface flag registration, Get/Arg
@@ -998,11 +991,11 @@ Fuzz targets ship with seed corpora that run as ordinary tests; fuzzing itself c
 ```bash
 # Seed corpus runs under normal go test (fast)
 go test ./app -run='^FuzzCommandLineParse$' -count=1
-go test ./env -run='^FuzzParseEnvContent$' -count=1
+go test ./env -run='^FuzzEnvContent$' -count=1
 
 # Optional timed fuzzing
 go test ./app -run='^$' -fuzz=FuzzCommandLineParse -fuzztime=10s
-go test ./env -run='^$' -fuzz=FuzzParseEnvContent -fuzztime=10s
+go test ./env -run='^$' -fuzz=FuzzEnvContent -fuzztime=10s
 ```
 
 CI (`.github/workflows/test.yml`) runs on pushes and pull requests to `master`/`main` for Go `1.23` and `1.24`, executing:
@@ -1021,52 +1014,58 @@ cd examples/02-daemon && go mod download && go test ./... -count=1
 
 ---
 
-## Migration Guide (v1 → v2)
+## Migration Guide (v1 → v2.1)
 
-### Compatibility Kept
+v2.1.0 completely removes the v1 compatibility layer: the v2 names are the only public definitions, there are no alias definitions, no global command-line singletons, no legacy constructor modes, no package-level duration/health/parent fallbacks, and no readers for old PID files or old daemon-state schema versions. Existing v1 code must be migrated to the v2 API and strict semantics below.
 
-These APIs keep working in v2.0.0:
+### Removed v1 Names and Behaviors
 
-- `app.NewApp(name)` / `app.NewDaemon(name)` constructors, `SetServ`, `Run()`, `CommandLine.Parse`, `AppInterface.Method` names, `ServInterface` methods, `ServBase` defaults.
-- Flag registration and retrieval: `Flag`/`FlagLong`/`FlagNonValue`/`FlagNonValueLong`/`FlagArg`, `Get`, `Arg`, `Flag.String/Int/Bool/Float/IsInput`, legacy constants `TYPE_*`, `Ko_Command_*`, `Err_App_*`.
-- `gui` old functions (`Println`, `PrintlnNormal`, `PrintlnOk`, `PrintlnFailure`, `Table.Show`) and `env.Get/GetInt/GetFloat/GetBool`, `Load`, `LoadDefault`, `HasEnv`, `CheckDefault`, `env.Default`, `env.Err_Key_Not_Found`.
-- Legacy PID files in 1-/2-segment format and daemon state files with schema version 0/1 can still be read.
-- Legacy `NewDaemon`/`NewApp` keep the historical behavior of loading `.env` and falling back to legacy package-level defaults while remaining compatible with existing services that do not implement `HealthInterface`/`ReadyInterface`.
+| Removed v1 name / behavior | v2.1 replacement |
+|----------------------------|------------------|
+| `TYPE_STRING`, `TYPE_INT`, `TYPE_BOOL`, `TYPE_FLOAT` | `TypeString`, `TypeInt`, `TypeBool`, `TypeFloat` defined in `app/flag.go` |
+| `Ko_Command_Start`, `Ko_Command_Reload`, `Ko_Command_Stop`, `Ko_Command_Kill`, `Ko_Command_Restart`, `Ko_Command_Daemon`, `Ko_Command_Help` | `CommandStart`, `CommandReload`, `CommandStop`, `CommandKill`, `CommandRestart`, `CommandDaemon`, `CommandHelp` |
+| `Ko_Cli_Daemon_Background` | `DaemonBackgroundEnv` |
+| `Err_App_Init`, `Err_App_Run`, `Err_Not_Restart`, `Err_App_Process_Exit_Unexpected`, `Err_App_Unhealthy`, `Err_App_Parent_Exited`, `Err_App_CrashLoop` | `ErrAppInit`, `ErrAppRun`, `ErrNotRestart`, `ErrAppProcessExitUnexpected`, `ErrAppUnhealthy`, `ErrAppParentExited`, `ErrAppCrashLoop` |
+| `Err_Key_Not_Found` | `env.ErrKeyNotFound` (the single sentinel definition) |
+| `Clean_Default`, `Clean_Help`, `Clean_Version` | `CleanDefault`, `CleanHelp`, `CleanVersion` |
+| `NewApp(name)` | `New(name, opts...)` |
+| `NewDaemonWithOptions(name, opts...)` and zero-config `NewDaemon(name)` | `NewDaemon(name, opts...)` always built from `DefaultConfig()` plus options |
+| `CleanCommandLine(bool)` (deprecated) | `CleanCommandLineWith(CleanFlag)` |
+| `ParseE(args)` | `Parse(args) error` (returns `ErrHelpRequested` for help) |
+| package-level `Usage`, `commandLine`, `PrintDefaults()`, `GetHelp()` | per-instance `CommandLine.PrintDefaults()`, `CommandLine.Help()`, `SetUsage(...)`, and `SetServ` wiring; `ServBase.Usage` is a no-op default |
+| package-level `daemonStartTimeout`, `daemonStartKillWait`, `daemonStopTimeout`, `daemonHealthCheckInterval`, `daemonHealthFailureThreshold`, `workerParentPollInterval`, `getParentPid` | `DaemonConfig` fields (`StartTimeout`, `StopTimeout`, `HealthCheckInterval`, `HealthFailureThreshold`, `ParentPollInterval`), constants, and the unexported `Daemon.parentPID` test hook |
+| legacy PID 1/2/3-segment or zero-sid records and `sid <= 0` liveness fallback | strict 4-segment `supervisor-worker-supervisorSid-workerSid` with positive supervisor sid (and positive worker sid when worker > 0); old/invalid files return `errInvalidPidFile` and are cleaned as stale |
+| daemon state schema 0/1 compatibility reads | only `schema_version == 2` is accepted; missing, 0, 1, 3, and negative values are rejected |
+| env legacy per-`=` split/trim/rejoin in unquoted values | trim surrounding whitespace only; preserve interior spaces and `=` characters verbatim |
+| legacy bool constructor mode and zero-config fallback | removed; `New` and `NewDaemon` always use `DefaultConfig()` + options with fully isolated per-instance configuration |
+| `app/compat_names.go` alias layer | removed; the primary v2 names are the only definitions |
 
 ### Behavior Changes
 
-- **Error returns instead of process termination** — `CommandLine.Parse`/`ParseE` return `error`; help returns `ErrHelpRequested` (and `RunContext` treats it as `nil`). `Daemon.Run`/`RunContext` return errors instead of calling `os.Exit`; library code contains no `os.Exit`. Callers (e.g. `main`) own exit codes.
-- **No `.env` init side effect** — importing `github.com/kovey/cli-go/app` no longer loads `.env`. Loading happens in constructors according to `Config.EnvFile` (default `.env`; `WithoutEnv()` disables it) and is reloaded at runtime when the default `.env` changes. Load failures warn and never block startup.
-- **Atomic `env.Load`** — parsing/validation completes before applying; an invalid line means no variable from that file takes effect (previously partial application was possible). New support includes `export`, single/double-quoted values, key validation, and mutex-protected concurrent access.
+- **Error returns instead of process termination** — `CommandLine.Parse` returns `error`; help returns `ErrHelpRequested` (and `RunContext` treats it as `nil`). `Daemon.Run`/`RunContext` return errors instead of calling `os.Exit`; library code contains no `os.Exit`. Callers (e.g. `main`) own exit codes.
+- **No `.env` init side effect** — importing `github.com/kovey/cli-go/app` does not load `.env`. Loading happens in `New`/`NewDaemon` according to `Config.EnvFile` (default `.env`; `WithoutEnv()` disables it) and is reloaded at runtime when the default `.env` changes. Load failures warn and never block startup.
+- **Atomic `env.Load`** — parsing/validation completes before applying; an invalid line means no variable from that file takes effect. Supports `export`, single/double-quoted values, key validation, duplicate-key last-wins, and mutex-protected concurrent access; non-quoted values preserve interior spaces and `=`.
 - **Bare service readiness/health default** — a non-nil service that does not implement `ReadyInterface`/`HealthInterface` is considered `ready=true`/`healthy=true` (services embedding `ServBase` use the no-op callbacks). When no service is attached, status remains zero.
-- **PID file format** — records now normally contain `supervisor-worker-supervisorSid-workerSid`; liveness checks verify both PID and session id to reject PID reuse. Legacy 1-/2-segment records remain readable and degrade to plain PID liveness checks when sid is `0`.
-- **State schema v2** — the state file adds `schema_version`, `status`, `ready`, `healthy`, `last_ready_error`, `last_health_error`, and `last_heartbeat_at`. Schema 0/1 files remain readable; schema `< 0` or `> 2` is rejected. Graceful stop cleans up the state file (when owned), while crash-loop preserves it for diagnosis.
+- **Strict PID identity** — records are always written as `supervisor-worker-supervisorSid-workerSid`; liveness requires the PID to be alive and the recorded session id to be positive and equal to the current `Getsid(pid)`. Invalid or reused records are cleaned as stale and never signaled.
+- **Strict state schema v2** — the state file writes `schema_version: 2` and readers accept only version `2`. Graceful stop cleans up the state file (when owned), while crash-loop preserves it for diagnosis.
 - **Shutdown ordering** — context cancellation happens before waiting for `RunChild` goroutines (bounded by `ShutdownTimeout`), and `AsyncLogClose` runs after child goroutines have stopped; the control-channel exit reason is sent during shutdown.
-- **New API recommended** — `NewDaemon`/`NewApp` are retained for compatibility, but new code should use `app.New(name, opts...)` + `Options` + `RunContext`.
 
 ---
 
-## What's New in v2.0.0
+## What's New in v2.1.0
 
-### P0 — Correctness and embeddability
+### v1 Compatibility Layer Fully Removed
 
-- Per-instance `Options`/`Config` (`DefaultConfig`, `Config`, `DaemonConfig`, functional options) with isolated `CommandLine`/help/context per app instance; multiple apps can run in one process.
-- Removed all library `os.Exit`: `ParseE`/`Parse` return errors (`ErrHelpRequested`), `Run`/`RunContext` return errors; examples handle exit codes in `main`.
-- Fixed shutdown ordering and child-goroutine reclamation: cancel context → wait `RunChild` with timeout → close async logging.
-- Supervisor ↔ worker Unix socket control channel (`hello`/`heartbeat`/`status`/`exit`), readiness handshake waiting for PID liveness + state `ready==true`, heartbeat watchdog killing and restarting a silent worker, and health/readiness synced to state.
+- Deleted the alias layer (`app/compat_names.go`) and moved every primary v2 name to its single canonical definition: `Type*` flag types, `Command*` built-in commands, `DaemonBackgroundEnv`, `ErrApp*` error sentinels, `CleanDefault`/`CleanHelp`/`CleanVersion`, and `env.ErrKeyNotFound`.
+- Removed all obsolete v1 public APIs (old constructors/modes, deprecated cleaner, error-returning parse alias, package-level command-line globals, and name aliases); the removed-name mapping is in the migration table above.
+- Removed behavior compatibility: `Daemon` no longer has a legacy flag or zero-config path; `New`/`NewDaemon` always build on `DefaultConfig` + options. All package-level mutable timeout/health/parent fallbacks were replaced by `DaemonConfig` fields, constants, and the unexported `Daemon.parentPID` test injection hook, so instances are isolated even in one process.
+- Removed v1 persistence/syntax compatibility: PID files require 4 segments with positive session ids; daemon state accepts only `schema_version == 2`; unquoted `.env` values keep interior spaces and `=` and only trim surrounding whitespace.
 
-### P1 — Reliability and configurability
+### Repository and Documentation Migration
 
-- PID session identity (`sid`) with PID-reuse detection while remaining backward-compatible with legacy PID files.
-- Configurable timeouts, backoff, jitter, restart policies (`Always`/`OnFailure`/`Never`), restart window limit and crash-loop detection/preservation.
-- Daemon state schema v2 with lifecycle status, ready/healthy/error/heartbeat fields and atomic writes; `LoadDaemonState`/`State`.
-- Injectable `Logger` (default debug-go adapter), `Output`/`ErrorOutput`, and `Clock`; writer-aware `gui` output functions (`Println*To`, `Table.ShowTo`).
-
-### P2 — API and engineering polish
-
-- `AppInterface` composed from small capability interfaces while preserving all existing methods; safe typed getters (`GetString`/`GetInt`/`GetBool`/`GetFloat`), idiomatic aliases (`Type*`/`Command*`/`ErrApp*`), and `New`/`RunContext`.
-- Atomic `.env` parsing with `export`, quotes/escapes, key validation, duplicate-key last-wins, mutex-protected state and no `app` package `init` side effects.
-- `gui.Wrap` exposes `Columns()`/`Lines()` (safe for `Weight <= 0`); fuzz seed tests for flag and env parsing; real-binary daemon E2E test; CI adds race, coverage threshold (>=70%), example builds and daemon E2E; README rewritten for v2.0.0.
+- Migrated all packages, tests, and examples (`app`, `env`, `gui`, `util`, `examples/01-basic`, `examples/02-daemon`) to the v2 names and strict semantics; added coverage for old PID formats being rejected/cleaned, invalid schema versions (0/1/3/missing) being rejected, zero/negative sid rejection, and instance-isolated config injection.
+- Rewrote the README for v2.1.0 with the primary API reference, strict PID/state/env rules, updated examples and project structure, and the removed-v1-name table above.
+- Verification gates pass: `gofmt`, `go test ./... -count=1`, `go vet ./...`, `go test -race ./... -count=1`, example builds, `examples/02-daemon` E2E, coverage ≥ 70%, and standards checks.
 
 ---
 

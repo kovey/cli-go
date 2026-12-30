@@ -139,9 +139,9 @@ func TestLoadEmptyFileAndDuplicates(t *testing.T) {
 	requireEnv(t, "ENV_DUP_KEY", "second")
 }
 
-func TestErrKeyNotFoundAlias(t *testing.T) {
-	if ErrKeyNotFound != Err_Key_Not_Found {
-		t.Fatal("ErrKeyNotFound must alias Err_Key_Not_Found")
+func TestErrKeyNotFound(t *testing.T) {
+	if ErrKeyNotFound == nil || ErrKeyNotFound.Error() != "key not found" {
+		t.Fatalf("ErrKeyNotFound = %v, want key not found sentinel", ErrKeyNotFound)
 	}
 }
 

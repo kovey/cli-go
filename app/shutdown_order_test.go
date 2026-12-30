@@ -155,8 +155,8 @@ func TestShutdownOrderPanicStillWaitsChildThenClosesLog(t *testing.T) {
 	app.term()
 	select {
 	case err := <-done:
-		if !errors.Is(err, Err_App_Run) {
-			t.Fatalf("runApp error = %v, want Err_App_Run", err)
+		if !errors.Is(err, ErrAppRun) {
+			t.Fatalf("runApp error = %v, want ErrAppRun", err)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("runApp did not finish after panic")

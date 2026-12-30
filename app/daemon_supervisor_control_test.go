@@ -187,7 +187,7 @@ func TestSupervisorHeartbeatGuardPaths(t *testing.T) {
 
 func TestSupervisorStartControlFailureNonFatal(t *testing.T) {
 	log := &captureLogger{}
-	d := NewDaemonWithOptions("test-sup-control-fail", WithLogger(log))
+	d := NewDaemon("test-sup-control-fail", WithLogger(log))
 	sup := newDaemonSupervisor(d)
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing", "dir"))
 

@@ -101,15 +101,15 @@ func resetDebugSafeForTest(t *testing.T) {
 	})
 }
 
-func setHealthCheckForTest(t *testing.T, interval time.Duration, threshold int) {
+func setHealthCheckForTest(t *testing.T, d *Daemon, interval time.Duration, threshold int) {
 	t.Helper()
-	oldInterval := daemonHealthCheckInterval
-	oldThreshold := daemonHealthFailureThreshold
-	daemonHealthCheckInterval = interval
-	daemonHealthFailureThreshold = threshold
+	oldInterval := d.cfg.Daemon.HealthCheckInterval
+	oldThreshold := d.cfg.Daemon.HealthFailureThreshold
+	d.cfg.Daemon.HealthCheckInterval = interval
+	d.cfg.Daemon.HealthFailureThreshold = threshold
 	t.Cleanup(func() {
-		daemonHealthCheckInterval = oldInterval
-		daemonHealthFailureThreshold = oldThreshold
+		d.cfg.Daemon.HealthCheckInterval = oldInterval
+		d.cfg.Daemon.HealthFailureThreshold = oldThreshold
 	})
 }
 
@@ -217,7 +217,6 @@ func TestCheckReadyUpdatesStatus(t *testing.T) {
 
 func TestReadyRetryThenSuccess(t *testing.T) {
 	resetDebugSafeForTest(t)
-	setHealthCheckForTest(t, 10*time.Millisecond, 3)
 	serv := &healthServ{block: true}
 	serv.readyFunc = func(AppInterface) error {
 		if atomic.LoadInt32(&serv.readyCalls) == 1 {
@@ -227,6 +226,7 @@ func TestReadyRetryThenSuccess(t *testing.T) {
 	}
 
 	d := NewDaemon("test-ready-retry")
+	setHealthCheckForTest(t, d, 10*time.Millisecond, 3)
 	d.serv = serv
 	done := make(chan error, 1)
 	go func() { done <- d.runApp() }()
@@ -289,10 +289,10 @@ func TestHealthFailureThresholdExitsRunApp(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resetDebugSafeForTest(t)
-			setHealthCheckForTest(t, 10*time.Millisecond, tc.threshold)
 			serv := &healthServ{block: true}
 			serv.healthFunc = func(AppInterface) error { return errors.New("db down") }
 			d := NewDaemon("test-health-exit-" + tc.name)
+			setHealthCheckForTest(t, d, 10*time.Millisecond, tc.threshold)
 			d.serv = serv
 
 			done := make(chan error, 1)
@@ -300,8 +300,8 @@ func TestHealthFailureThresholdExitsRunApp(t *testing.T) {
 
 			select {
 			case err := <-done:
-				if !errors.Is(err, Err_App_Unhealthy) {
-					t.Fatalf("runApp error = %v, want Err_App_Unhealthy", err)
+				if !errors.Is(err, ErrAppUnhealthy) {
+					t.Fatalf("runApp error = %v, want ErrAppUnhealthy", err)
 				}
 			case <-time.After(2 * time.Second):
 				t.Fatal("runApp did not exit after health threshold")
@@ -323,7 +323,6 @@ func TestHealthFailureThresholdExitsRunApp(t *testing.T) {
 
 func TestHealthRecoveryResetsFailureCount(t *testing.T) {
 	resetDebugSafeForTest(t)
-	setHealthCheckForTest(t, time.Second, 3)
 	serv := &healthServ{}
 	fails := 0
 	serv.healthFunc = func(AppInterface) error {
@@ -334,6 +333,7 @@ func TestHealthRecoveryResetsFailureCount(t *testing.T) {
 		return errors.New("flaky")
 	}
 	d := NewDaemon("test-health-reset")
+	setHealthCheckForTest(t, d, time.Second, 3)
 	d.serv = serv
 
 	for i := 0; i < 2; i++ {
@@ -361,8 +361,8 @@ func TestHealthRecoveryResetsFailureCount(t *testing.T) {
 	if !d.checkServiceCallbacks() {
 		t.Fatal("third consecutive failure should request exit")
 	}
-	if !errors.Is(d.getChildRunErr(), Err_App_Unhealthy) {
-		t.Fatalf("childRunErr = %v, want Err_App_Unhealthy", d.getChildRunErr())
+	if !errors.Is(d.getChildRunErr(), ErrAppUnhealthy) {
+		t.Fatalf("childRunErr = %v, want ErrAppUnhealthy", d.getChildRunErr())
 	}
 	if d.Context().Err() == nil {
 		t.Fatal("context should be canceled at threshold")
@@ -371,7 +371,6 @@ func TestHealthRecoveryResetsFailureCount(t *testing.T) {
 
 func TestHealthRecoveryInRunApp(t *testing.T) {
 	resetDebugSafeForTest(t)
-	setHealthCheckForTest(t, 10*time.Millisecond, 3)
 	serv := &healthServ{block: true}
 	serv.healthFunc = func(AppInterface) error {
 		if atomic.LoadInt32(&serv.healthCalls) <= 2 {
@@ -380,6 +379,7 @@ func TestHealthRecoveryInRunApp(t *testing.T) {
 		return nil
 	}
 	d := NewDaemon("test-health-runapp-recover")
+	setHealthCheckForTest(t, d, 10*time.Millisecond, 3)
 	d.serv = serv
 	done := make(chan error, 1)
 	go func() { done <- d.runApp() }()
@@ -413,8 +413,8 @@ func TestRunServiceInitErrorSkipsReady(t *testing.T) {
 	d.serv = serv
 
 	err := d.runApp()
-	if !errors.Is(err, Err_App_Init) {
-		t.Fatalf("runApp error = %v, want Err_App_Init", err)
+	if !errors.Is(err, ErrAppInit) {
+		t.Fatalf("runApp error = %v, want ErrAppInit", err)
 	}
 	if calls := atomic.LoadInt32(&serv.readyCalls); calls != 0 {
 		t.Fatalf("Ready calls = %d, want 0 after Init failure", calls)

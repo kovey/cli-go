@@ -156,7 +156,7 @@ func TestLoadDaemonStateErrors(t *testing.T) {
 	}
 
 	zeroPid := filepath.Join(dir, "zero.pid")
-	if err := os.WriteFile(daemonStatePath(zeroPid), []byte(`{"app_name":"x","supervisor_pid":0}`), 0o644); err != nil {
+	if err := os.WriteFile(daemonStatePath(zeroPid), []byte(`{"schema_version":2,"app_name":"x","supervisor_pid":0}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LoadDaemonState(zeroPid); err == nil {
@@ -164,7 +164,7 @@ func TestLoadDaemonStateErrors(t *testing.T) {
 	}
 
 	negPid := filepath.Join(dir, "neg.pid")
-	if err := os.WriteFile(daemonStatePath(negPid), []byte(`{"app_name":"x","supervisor_pid":-5}`), 0o644); err != nil {
+	if err := os.WriteFile(daemonStatePath(negPid), []byte(`{"schema_version":2,"app_name":"x","supervisor_pid":-5}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LoadDaemonState(negPid); err == nil {
@@ -187,16 +187,24 @@ func TestLoadDaemonStateErrors(t *testing.T) {
 		t.Fatal("LoadDaemonState with negative schema_version should fail")
 	}
 
-	for _, legacy := range []int{0, 1} {
-		legacyPid := filepath.Join(dir, fmt.Sprintf("legacy%d.pid", legacy))
-		raw := fmt.Sprintf(`{"schema_version":%d,"app_name":"x","supervisor_pid":10}`, legacy)
-		if err := os.WriteFile(daemonStatePath(legacyPid), []byte(raw), 0o644); err != nil {
+	for _, oldSchema := range []int{0, 1} {
+		oldPid := filepath.Join(dir, fmt.Sprintf("old%d.pid", oldSchema))
+		raw := fmt.Sprintf(`{"schema_version":%d,"app_name":"x","supervisor_pid":10}`, oldSchema)
+		if err := os.WriteFile(daemonStatePath(oldPid), []byte(raw), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		st, err := LoadDaemonState(legacyPid)
-		if err != nil || st.SchemaVersion != legacy {
-			t.Fatalf("legacy schema %d load err=%v state=%+v", legacy, err, st)
+		st, err := LoadDaemonState(oldPid)
+		if err == nil || !strings.Contains(err.Error(), "schema_version") {
+			t.Fatalf("old schema %d load err=%v state=%+v, want schema_version error", oldSchema, err, st)
 		}
+	}
+
+	missingSchema := filepath.Join(dir, "missing-schema.pid")
+	if err := os.WriteFile(daemonStatePath(missingSchema), []byte(`{"app_name":"x","supervisor_pid":10}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadDaemonState(missingSchema); err == nil {
+		t.Fatal("LoadDaemonState without schema_version should fail")
 	}
 
 	empty := NewDaemon("state-empty")

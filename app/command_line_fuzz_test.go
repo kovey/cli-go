@@ -10,11 +10,11 @@ func newFuzzCommandLine() *CommandLine {
 	cl := NewCommandLine()
 	cl.SetOutput(io.Discard)
 	cl.SetUsage(func() {})
-	cl.FlagLong("name", "def", TYPE_STRING, "name")
-	cl.Flag("n", "", TYPE_STRING, "short name")
+	cl.FlagLong("name", "def", TypeString, "name")
+	cl.Flag("n", "", TypeString, "short name")
 	cl.FlagNonValueLong("verbose", "verbose output")
 	cl.FlagArg("create", "create resource", 0)
-	cl.FlagLong("path", "/tmp", TYPE_STRING, "path", "create")
+	cl.FlagLong("path", "/tmp", TypeString, "path", "create")
 	return cl
 }
 
@@ -44,9 +44,9 @@ func FuzzCommandLineParse(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, input string) {
 		cl := newFuzzCommandLine()
-		_ = cl.ParseE([]string{input})
+		_ = cl.Parse([]string{input})
 
 		clFields := newFuzzCommandLine()
-		_ = clFields.ParseE(strings.Fields(input))
+		_ = clFields.Parse(strings.Fields(input))
 	})
 }

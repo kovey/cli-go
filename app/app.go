@@ -11,9 +11,9 @@ import (
 type CleanFlag byte
 
 const (
-	Clean_Default CleanFlag = 0
-	Clean_Help    CleanFlag = 1
-	Clean_Version CleanFlag = 1 << 1
+	CleanDefault CleanFlag = 0
+	CleanHelp    CleanFlag = 1
+	CleanVersion CleanFlag = 1 << 1
 )
 
 // FlagRegistrar registers command line flags on an app.
@@ -44,8 +44,6 @@ type ChildRunner interface {
 // CommandLineCleaner resets and renders command line usage state.
 type CommandLineCleaner interface {
 	UsageWhenErr()
-	// @deprecated
-	CleanCommandLine(isCleanHelp bool)
 	CleanCommandLineWith(flags CleanFlag)
 }
 
@@ -74,12 +72,7 @@ func loadEnv(now time.Time) {
 	}
 }
 
-func NewApp(name string) *App {
-	a := &App{Daemon: NewDaemon(name)}
-	return a
-}
-
 // New creates an App configured with DefaultConfig plus opts.
 func New(name string, opts ...Option) *App {
-	return &App{Daemon: NewDaemonWithOptions(name, opts...)}
+	return &App{Daemon: NewDaemon(name, opts...)}
 }

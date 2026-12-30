@@ -78,7 +78,7 @@ func newSupervisorDaemon(t *testing.T, pidFile, mode string) *Daemon {
 func TestSupervisorAcquirePidRunning(t *testing.T) {
 	resetDebugForTest(t, &bytes.Buffer{})
 	pidFile := filepath.Join(t.TempDir(), "app.pid")
-	if err := writePidFile(pidFile, pidRecord{supervisor: os.Getpid()}); err != nil {
+	if err := writePidFile(pidFile, testPidRecord(os.Getpid(), 0)); err != nil {
 		t.Fatal(err)
 	}
 

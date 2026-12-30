@@ -74,21 +74,21 @@ func TestNewLoadsEnvFileWithoutInitSideEffect(t *testing.T) {
 	}
 }
 
-func TestLegacyNewDaemonLoadsDefaultEnvFile(t *testing.T) {
-	const key = "CLI_GO_LEGACY_ENV_FILE_KEY"
+func TestNewDaemonLoadsDefaultEnvFile(t *testing.T) {
+	const key = "CLI_GO_DEFAULT_ENV_FILE_KEY"
 	preserveEnv(t, key)
 	dir := chdirTempDir(t)
-	writeDotEnv(t, dir, key+"=legacy-loaded\n")
+	writeDotEnv(t, dir, key+"=dotenv-loaded\n")
 
-	d := NewDaemon("legacy-env")
+	d := NewDaemon("default-env")
 	if d.cfg.EnvFile != ".env" {
-		t.Fatalf("legacy EnvFile = %q, want .env", d.cfg.EnvFile)
+		t.Fatalf("EnvFile = %q, want .env", d.cfg.EnvFile)
 	}
-	if d.cfg.Daemon != (DaemonConfig{}) {
-		t.Fatalf("legacy DaemonConfig should stay zero: %+v", d.cfg.Daemon)
+	if d.cfg.Daemon != DefaultConfig().Daemon {
+		t.Fatalf("DaemonConfig = %+v, want DefaultConfig", d.cfg.Daemon)
 	}
-	if got := os.Getenv(key); got != "legacy-loaded" {
-		t.Fatalf("env key = %q, want legacy-loaded", got)
+	if got := os.Getenv(key); got != "dotenv-loaded" {
+		t.Fatalf("env key = %q, want dotenv-loaded", got)
 	}
 }
 

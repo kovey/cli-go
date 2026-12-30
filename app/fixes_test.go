@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,7 +126,7 @@ func TestArgsAddClearsDefault(t *testing.T) {
 
 func TestCleanDefaultsResetsParseState(t *testing.T) {
 	cl := NewCommandLine()
-	cl.Flag("v", "default", TYPE_STRING, "verbose")
+	cl.Flag("v", "default", TypeString, "verbose")
 	cl.Parse([]string{"-v", "first"})
 
 	cl.CleanDefaults()
@@ -135,7 +134,7 @@ func TestCleanDefaultsResetsParseState(t *testing.T) {
 		t.Fatalf("parse state not cleared: parsed=%v hasFlag=%v args=%v others=%v", cl.isParsed, cl.hasFlag, cl.args, cl.others)
 	}
 
-	cl.Flag("v", "default", TYPE_STRING, "verbose")
+	cl.Flag("v", "default", TypeString, "verbose")
 	cl.Parse([]string{"-v", "second"})
 	flag := cl.Get("v")
 	if flag == nil || !flag.IsInput() {
@@ -185,9 +184,7 @@ func TestDaemonStartPrecheckRunning(t *testing.T) {
 	t.Cleanup(func() { os.Args = oldArgs })
 
 	pidFile := filepath.Join(t.TempDir(), "app.run.pid")
-	if err := os.WriteFile(pidFile, []byte(fmt.Sprintf("%d-0", os.Getpid())), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePidRecordFile(t, pidFile, testPidRecord(os.Getpid(), 0))
 
 	err := daemonStartPrecheck("app", pidFile)
 	if err == nil || !strings.Contains(err.Error(), "is running") {
@@ -200,12 +197,10 @@ func TestStartDaemonReturnsError(t *testing.T) {
 	os.Args = []string{"/usr/bin/cli"}
 	t.Cleanup(func() { os.Args = oldArgs })
 
-	app := NewApp("test-start-error")
+	app := New("test-start-error")
 	app.SetServ(&testServ{})
 	pidFile := filepath.Join(t.TempDir(), "app.run.pid")
-	if err := os.WriteFile(pidFile, []byte(fmt.Sprintf("%d-0", os.Getpid())), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePidRecordFile(t, pidFile, testPidRecord(os.Getpid(), 0))
 	app.pidFile = pidFile
 
 	if err := app.startDaemon(); err == nil {

@@ -2,7 +2,7 @@ package env
 
 import "testing"
 
-func FuzzParseEnvContent(f *testing.F) {
+func FuzzEnvContent(f *testing.F) {
 	seeds := []string{
 		"KEY=value\n",
 		"export KEY=value\n",

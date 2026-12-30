@@ -32,8 +32,8 @@ func parseTypedApp(t *testing.T, register func(*App), args ...string) *App {
 	if register != nil {
 		register(a)
 	}
-	if err := a.getCmdLine().ParseE(args); err != nil {
-		t.Fatalf("ParseE(%v) error: %v", args, err)
+	if err := a.getCmdLine().Parse(args); err != nil {
+		t.Fatalf("Parse(%v) error: %v", args, err)
 	}
 	return a
 }
@@ -214,10 +214,10 @@ func TestTypedFlagGettersInvalidStoredDefaultsAndUnknownType(t *testing.T) {
 		flag *Flag
 		call func(FlagReader) error
 	}{
-		{&Flag{name: "bad-str", t: TYPE_STRING, def: 42}, func(r FlagReader) error { _, err := GetString(r, "bad-str"); return err }},
-		{&Flag{name: "bad-int", t: TYPE_INT, def: "x"}, func(r FlagReader) error { _, err := GetInt(r, "bad-int"); return err }},
-		{&Flag{name: "bad-bool", t: TYPE_BOOL, def: "x"}, func(r FlagReader) error { _, err := GetBool(r, "bad-bool"); return err }},
-		{&Flag{name: "bad-float", t: TYPE_FLOAT, def: "x"}, func(r FlagReader) error { _, err := GetFloat(r, "bad-float"); return err }},
+		{&Flag{name: "bad-str", t: TypeString, def: 42}, func(r FlagReader) error { _, err := GetString(r, "bad-str"); return err }},
+		{&Flag{name: "bad-int", t: TypeInt, def: "x"}, func(r FlagReader) error { _, err := GetInt(r, "bad-int"); return err }},
+		{&Flag{name: "bad-bool", t: TypeBool, def: "x"}, func(r FlagReader) error { _, err := GetBool(r, "bad-bool"); return err }},
+		{&Flag{name: "bad-float", t: TypeFloat, def: "x"}, func(r FlagReader) error { _, err := GetFloat(r, "bad-float"); return err }},
 	}
 	for _, tc := range badDefaults {
 		f := tc.flag

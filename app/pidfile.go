@@ -12,9 +12,9 @@ import (
 
 var errInvalidPidFile = errors.New("invalid pid file")
 
-// pidRecord stores the supervisor and worker process ids recorded in a pid file.
-// A zero worker means the record only tracks the supervisor (legacy single pid
-// format or the window between worker restarts).
+// pidRecord stores the supervisor and worker process ids recorded in a pid file
+// together with their session ids. A zero worker means only the supervisor is
+// recorded (for example in the window between worker restarts).
 type pidRecord struct {
 	supervisor    int
 	worker        int
@@ -35,16 +35,10 @@ func newPidRecord(supervisor, worker int) pidRecord {
 	return rec
 }
 
+// formatPidRecord always renders the strict four-field format
+// supervisor-worker-supervisorSid-workerSid.
 func formatPidRecord(rec pidRecord) string {
-	if rec.supervisorSid > 0 || rec.workerSid > 0 {
-		return fmt.Sprintf("%d-%d-%d-%d", rec.supervisor, rec.worker, rec.supervisorSid, rec.workerSid)
-	}
-
-	if rec.worker > 0 {
-		return fmt.Sprintf("%d-%d", rec.supervisor, rec.worker)
-	}
-
-	return strconv.Itoa(rec.supervisor)
+	return fmt.Sprintf("%d-%d-%d-%d", rec.supervisor, rec.worker, rec.supervisorSid, rec.workerSid)
 }
 
 func parsePidPart(part string) (int, error) {
@@ -78,7 +72,7 @@ func readPidFile(path string) (pidRecord, error) {
 	}
 
 	parts := strings.Split(raw, "-")
-	if len(parts) != 1 && len(parts) != 2 && len(parts) != 4 {
+	if len(parts) != 4 {
 		return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
 	}
 
@@ -87,26 +81,30 @@ func readPidFile(path string) (pidRecord, error) {
 		return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
 	}
 
-	rec := pidRecord{supervisor: supervisor}
-	if len(parts) >= 2 {
-		rec.worker, err = parsePidPart(parts[1])
-		if err != nil {
-			return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
-		}
+	worker, err := parsePidPart(parts[1])
+	if err != nil {
+		return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
 	}
 
-	if len(parts) == 4 {
-		rec.supervisorSid, err = parsePidPart(parts[2])
-		if err != nil {
-			return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
-		}
-		rec.workerSid, err = parsePidPart(parts[3])
-		if err != nil {
-			return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
-		}
+	supervisorSid, err := parsePidPart(parts[2])
+	if err != nil || supervisorSid <= 0 {
+		return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
 	}
 
-	return rec, nil
+	workerSid, err := parsePidPart(parts[3])
+	if err != nil {
+		return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
+	}
+	if worker > 0 && workerSid <= 0 {
+		return pidRecord{}, fmt.Errorf("%w: %q", errInvalidPidFile, raw)
+	}
+
+	return pidRecord{
+		supervisor:    supervisor,
+		worker:        worker,
+		supervisorSid: supervisorSid,
+		workerSid:     workerSid,
+	}, nil
 }
 
 // writePidFile writes the record atomically: a temp file in the same directory
@@ -116,7 +114,8 @@ func writePidFile(path string, rec pidRecord) error {
 		return errors.New("pid file path is empty")
 	}
 
-	if rec.supervisor <= 0 || rec.worker < 0 || rec.supervisorSid < 0 || rec.workerSid < 0 {
+	if rec.supervisor <= 0 || rec.supervisorSid <= 0 || rec.worker < 0 || rec.workerSid < 0 ||
+		(rec.worker > 0 && rec.workerSid <= 0) {
 		return fmt.Errorf("invalid pid record: supervisor[%d] worker[%d] supervisorSid[%d] workerSid[%d]",
 			rec.supervisor, rec.worker, rec.supervisorSid, rec.workerSid)
 	}
@@ -165,7 +164,14 @@ func createPidFileExclusive(path string, pid int) error {
 		return err
 	}
 
-	if _, err := file.WriteString(formatPidRecord(newPidRecord(pid, 0))); err != nil {
+	rec := newPidRecord(pid, 0)
+	if rec.supervisorSid <= 0 {
+		_ = file.Close()
+		_ = os.Remove(path)
+		return fmt.Errorf("process session id unavailable for pid[%d]", pid)
+	}
+
+	if _, err := file.WriteString(formatPidRecord(rec)); err != nil {
 		_ = file.Close()
 		_ = os.Remove(path)
 		return err
@@ -283,14 +289,14 @@ func processSessionID(pid int) int {
 }
 
 // pidMatches reports whether pid is alive and still belongs to sid. A
-// non-positive sid degrades to a plain liveness check for legacy pid files.
+// non-positive sid never matches.
 func pidMatches(pid, sid int) bool {
-	if !isProcessAlive(pid) {
+	if pid <= 0 || sid <= 0 {
 		return false
 	}
 
-	if sid <= 0 {
-		return true
+	if !isProcessAlive(pid) {
+		return false
 	}
 
 	return processSessionID(pid) == sid

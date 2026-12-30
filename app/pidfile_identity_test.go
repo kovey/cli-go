@@ -16,9 +16,9 @@ func TestFormatPidRecordSids(t *testing.T) {
 		rec  pidRecord
 		want string
 	}{
-		{name: "supervisor only", rec: pidRecord{supervisor: 101}, want: "101"},
-		{name: "pair", rec: pidRecord{supervisor: 101, worker: 202}, want: "101-202"},
-		{name: "pair zero worker", rec: pidRecord{supervisor: 101, worker: 0}, want: "101"},
+		{name: "supervisor only", rec: pidRecord{supervisor: 101}, want: "101-0-0-0"},
+		{name: "pair", rec: pidRecord{supervisor: 101, worker: 202}, want: "101-202-0-0"},
+		{name: "pair zero worker", rec: pidRecord{supervisor: 101, worker: 0}, want: "101-0-0-0"},
 		{name: "supervisor sid", rec: pidRecord{supervisor: 101, supervisorSid: 303}, want: "101-0-303-0"},
 		{name: "both sids", rec: pidRecord{supervisor: 101, worker: 202, supervisorSid: 303, workerSid: 404}, want: "101-202-303-404"},
 		{name: "worker sid only", rec: pidRecord{supervisor: 101, worker: 202, workerSid: 404}, want: "101-202-0-404"},
@@ -31,16 +31,20 @@ func TestFormatPidRecordSids(t *testing.T) {
 	}
 }
 
-func TestPidFileWriteRejectsNegativeSids(t *testing.T) {
+func TestPidFileWriteRejectsInvalidSids(t *testing.T) {
 	dir := t.TempDir()
 	cases := []pidRecord{
+		{supervisor: 101},
 		{supervisor: 101, supervisorSid: -1},
-		{supervisor: 101, worker: 202, workerSid: -1},
+		{supervisor: 101, supervisorSid: 1, worker: 202},
+		{supervisor: 101, supervisorSid: 1, worker: 202, workerSid: -1},
+		{supervisor: 101, supervisorSid: 1, worker: -1},
+		{supervisor: 0, supervisorSid: 1},
 	}
 	for i, rec := range cases {
 		path := filepath.Join(dir, fmt.Sprintf("negative-%d.pid", i))
 		if err := writePidFile(path, rec); err == nil {
-			t.Fatalf("writePidFile(%+v) should fail for negative sid", rec)
+			t.Fatalf("writePidFile(%+v) should fail for invalid record", rec)
 		}
 	}
 }
@@ -83,9 +87,9 @@ func TestPidIdentityLiveness(t *testing.T) {
 		t.Fatalf("pid reuse record %+v must be treated as stale", reused)
 	}
 
-	legacy := pidRecord{supervisor: pid}
-	if !legacy.liveSupervisor() || !legacy.alive() {
-		t.Fatalf("legacy zero-sid record %+v must fall back to pid liveness", legacy)
+	zeroSid := pidRecord{supervisor: pid}
+	if zeroSid.liveSupervisor() || zeroSid.alive() || len(zeroSid.livePids()) != 0 {
+		t.Fatalf("zero-sid record %+v must not match liveness", zeroSid)
 	}
 
 	workerReused := pidRecord{supervisor: dead, worker: pid, workerSid: wrongSid}

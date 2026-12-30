@@ -60,7 +60,7 @@ func TestStartControlClientNoEnvAndDialFailure(t *testing.T) {
 	})
 
 	log := &captureLogger{}
-	failDaemon := NewDaemonWithOptions("test-control-dial-fail", WithLogger(log))
+	failDaemon := NewDaemon("test-control-dial-fail", WithLogger(log))
 	failDaemon.isBackground = true
 	t.Setenv(koControlSocketEnv, filepath.Join(t.TempDir(), "missing.sock"))
 	if err := failDaemon.startControlClient(); err != nil {
@@ -173,15 +173,15 @@ func TestSendControlStatusAndExit(t *testing.T) {
 }
 
 func TestHeartbeatAccessors(t *testing.T) {
-	legacy := NewDaemon("hb-legacy")
-	if legacy.heartbeatInterval() != defaultHeartbeatInterval || legacy.heartbeatTimeout() != defaultHeartbeatTimeout {
-		t.Fatalf("legacy heartbeat = %s/%s", legacy.heartbeatInterval(), legacy.heartbeatTimeout())
+	d0 := NewDaemon("hb-default")
+	if d0.heartbeatInterval() != defaultHeartbeatInterval || d0.heartbeatTimeout() != defaultHeartbeatTimeout {
+		t.Fatalf("default heartbeat = %s/%s", d0.heartbeatInterval(), d0.heartbeatTimeout())
 	}
 
 	cfg := DefaultConfig()
 	cfg.Daemon.HeartbeatInterval = 30 * time.Millisecond
 	cfg.Daemon.HeartbeatTimeout = 90 * time.Millisecond
-	d := NewDaemonWithOptions("hb-cfg", WithConfig(cfg))
+	d := NewDaemon("hb-cfg", WithConfig(cfg))
 	if d.heartbeatInterval() != 30*time.Millisecond || d.heartbeatTimeout() != 90*time.Millisecond {
 		t.Fatalf("configured heartbeat = %s/%s", d.heartbeatInterval(), d.heartbeatTimeout())
 	}
@@ -211,7 +211,7 @@ func TestBareServReadyHealthyControlSync(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Daemon.HealthCheckInterval = 10 * time.Millisecond
 	cfg.Daemon.HeartbeatInterval = 50 * time.Millisecond
-	d := NewDaemonWithOptions("test-bare-control", WithConfig(cfg))
+	d := NewDaemon("test-bare-control", WithConfig(cfg))
 	serv := &bareBlockingServ{started: make(chan struct{})}
 	d.serv = serv
 	d.isBackground = true

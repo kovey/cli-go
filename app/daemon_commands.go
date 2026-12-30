@@ -12,8 +12,6 @@ import (
 	"github.com/kovey/cli-go/gui"
 )
 
-var daemonStopTimeout = 30 * time.Second
-
 // runningPidRecord reads the current pid file, removing stale or corrupt ones.
 // It reports true only when at least one recorded process is still alive.
 func (d *Daemon) runningPidRecord() (pidRecord, bool) {
@@ -182,9 +180,9 @@ func (d *Daemon) _restart() error {
 	}
 
 	if len(d.args) > 1 {
-		d.args[1] = Ko_Command_Start
+		d.args[1] = CommandStart
 	}
-	return d.runWithDaemon(Ko_Command_Restart)
+	return d.runWithDaemon(CommandRestart)
 }
 
 func (d *Daemon) _kill() error {
@@ -228,17 +226,17 @@ func (d *Daemon) _showVersion() {
 
 func (d *Daemon) _runCommand(command string) error {
 	switch command {
-	case Ko_Command_Start:
+	case CommandStart:
 		return d.runWithDaemon(command)
-	case Ko_Command_Reload:
+	case CommandReload:
 		return d._reload()
-	case Ko_Command_Stop:
+	case CommandStop:
 		return d._stop()
-	case Ko_Command_Kill:
+	case CommandKill:
 		return d._kill()
-	case Ko_Command_Restart:
+	case CommandRestart:
 		return d._restart()
-	case Ko_Command_Help:
+	case CommandHelp:
 		d.getCmdLine().Help()
 		return nil
 	default:
@@ -266,7 +264,7 @@ func (d *Daemon) RunContext(ctx context.Context, args []string) error {
 	}
 
 	cl := d.getCmdLine()
-	if err := cl.ParseE(args); err != nil {
+	if err := cl.Parse(args); err != nil {
 		if errors.Is(err, ErrHelpRequested) {
 			return nil
 		}
@@ -293,12 +291,12 @@ func (d *Daemon) versionRequested(cl *CommandLine) bool {
 
 func (d *Daemon) resolveCommand(cl *CommandLine) string {
 	if cl.hasHelp() {
-		return Ko_Command_Help
+		return CommandHelp
 	}
 
-	if f, err := d.Arg(0, TYPE_STRING); err == nil {
+	if f, err := d.Arg(0, TypeString); err == nil {
 		return f.String()
 	}
 
-	return Ko_Command_Start
+	return CommandStart
 }

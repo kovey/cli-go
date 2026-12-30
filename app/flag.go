@@ -8,10 +8,10 @@ import (
 type Type int
 
 const (
-	TYPE_INT    Type = 1
-	TYPE_STRING Type = 2
-	TYPE_BOOL   Type = 3
-	TYPE_FLOAT  Type = 4
+	TypeInt    Type = 1
+	TypeString Type = 2
+	TypeBool   Type = 3
+	TypeFloat  Type = 4
 )
 
 type Flag struct {
@@ -50,19 +50,19 @@ func (f *Flag) checkDefault() {
 	}
 
 	switch f.t {
-	case TYPE_BOOL:
+	case TypeBool:
 		if _, ok := f.def.(bool); !ok {
 			panic(fmt.Sprintf("%s default value not bool", f.name))
 		}
-	case TYPE_INT:
+	case TypeInt:
 		if _, ok := f.def.(int); !ok {
 			panic(fmt.Sprintf("%s default value not int", f.name))
 		}
-	case TYPE_FLOAT:
+	case TypeFloat:
 		if _, ok := f.def.(float64); !ok {
 			panic(fmt.Sprintf("%s default value not float64", f.name))
 		}
-	case TYPE_STRING:
+	case TypeString:
 		if _, ok := f.def.(string); !ok {
 			panic(fmt.Sprintf("%s default value not string", f.name))
 		}
@@ -87,21 +87,21 @@ func (f *Flag) _value(typ Type) any {
 	}
 
 	switch f.t {
-	case TYPE_BOOL:
+	case TypeBool:
 		tmp, err := strconv.ParseBool(f.value)
 		if err != nil {
 			panic(err)
 		}
 
 		return tmp
-	case TYPE_FLOAT:
+	case TypeFloat:
 		tmp, err := strconv.ParseFloat(f.value, 64)
 		if err != nil {
 			panic(err)
 		}
 
 		return tmp
-	case TYPE_INT:
+	case TypeInt:
 		tmp, err := strconv.Atoi(f.value)
 		if err != nil {
 			panic(err)
@@ -118,17 +118,17 @@ func (f *Flag) String() string {
 		return f.name
 	}
 
-	return f._value(TYPE_STRING).(string)
+	return f._value(TypeString).(string)
 }
 
 func (f *Flag) Int() int {
-	return f._value(TYPE_INT).(int)
+	return f._value(TypeInt).(int)
 }
 
 func (f *Flag) Bool() bool {
-	return f._value(TYPE_BOOL).(bool)
+	return f._value(TypeBool).(bool)
 }
 
 func (f *Flag) Float() float64 {
-	return f._value(TYPE_FLOAT).(float64)
+	return f._value(TypeFloat).(float64)
 }
