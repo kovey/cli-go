@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 var errInvalidPidFile = errors.New("invalid pid file")
@@ -280,7 +282,7 @@ func processSessionID(pid int) int {
 		return 0
 	}
 
-	sid, err := syscall.Getsid(pid)
+	sid, err := unix.Getsid(pid)
 	if err != nil || sid <= 0 {
 		return 0
 	}

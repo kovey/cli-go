@@ -3,7 +3,7 @@
 [![Go Version](https://img.shields.io/badge/Go-%3E%3D%201.23-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![Test](https://github.com/kovey/cli-go/actions/workflows/test.yml/badge.svg)](https://github.com/kovey/cli-go/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v2.1.0-blue.svg)](https://github.com/kovey/cli-go/releases)
+[![Version](https://img.shields.io/badge/version-v2.1.1-blue.svg)](https://github.com/kovey/cli-go/releases)
 
 An embedded framework for single-machine Go CLI applications on Unix-like systems (Linux/macOS; Windows is not supported): hierarchical subcommands and typed flags, help and version output, `.env` configuration, terminal rendering, and a built-in lightweight supervisor for daemon mode with a worker control channel, heartbeat watchdog, configurable restart policies, PID session identity, and a schema v2 state file.
 
@@ -1049,6 +1049,14 @@ v2.1.0 completely removes the v1 compatibility layer: the v2 names are the only 
 - **Strict PID identity** — records are always written as `supervisor-worker-supervisorSid-workerSid`; liveness requires the PID to be alive and the recorded session id to be positive and equal to the current `Getsid(pid)`. Invalid or reused records are cleaned as stale and never signaled.
 - **Strict state schema v2** — the state file writes `schema_version: 2` and readers accept only version `2`. Graceful stop cleans up the state file (when owned), while crash-loop preserves it for diagnosis.
 - **Shutdown ordering** — context cancellation happens before waiting for `RunChild` goroutines (bounded by `ShutdownTimeout`), and `AsyncLogClose` runs after child goroutines have stopped; the control-channel exit reason is sent during shutdown.
+
+---
+
+## What's New in v2.1.1
+
+### Linux Build Fix
+
+- Fixed the Linux CI compile failure (`undefined: syscall.Getsid` in `app/pidfile.go`): `processSessionID` now uses the cross-platform `golang.org/x/sys/unix.Getsid`, and `golang.org/x/sys` (already present in `go.mod`/`go.sum`) is now declared as a direct dependency.
 
 ---
 
