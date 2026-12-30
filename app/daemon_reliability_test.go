@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kovey/cli-go/util"
+	"github.com/kovey/cli-go/v2/util"
 )
 
 const (

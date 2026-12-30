@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kovey/cli-go/util"
+	"github.com/kovey/cli-go/v2/util"
 )
 
 var startTime time.Time

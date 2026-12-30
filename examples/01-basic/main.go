@@ -28,7 +28,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/kovey/cli-go/app"
+	"github.com/kovey/cli-go/v2/app"
 	"github.com/kovey/debug-go/debug"
 )
 

@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kovey/cli-go/gui"
+	"github.com/kovey/cli-go/v2/gui"
 )
 
 // runningPidRecord reads the current pid file, removing stale or corrupt ones.

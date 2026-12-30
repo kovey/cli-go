@@ -42,7 +42,13 @@ An embedded framework for single-machine Go CLI applications on Unix-like system
 ## Installation
 
 ```bash
-go get -u github.com/kovey/cli-go
+go get -u github.com/kovey/cli-go/v2
+```
+
+The v2 module path is `github.com/kovey/cli-go/v2` (following Go's semantic import versioning rule: a module at major version v2+ carries the `/v2` suffix). v1 remains available at the un-suffixed module path `github.com/kovey/cli-go`.
+
+```go
+import "github.com/kovey/cli-go/v2/app"
 ```
 
 ---
@@ -60,7 +66,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kovey/cli-go/app"
+	"github.com/kovey/cli-go/v2/app"
 )
 
 type simpleLogger struct{}
@@ -708,7 +714,7 @@ Rules:
 import (
 	"time"
 
-	"github.com/kovey/cli-go/env"
+	"github.com/kovey/cli-go/v2/env"
 )
 
 name, err := env.Get("APP_NAME")        // string, or ErrKeyNotFound when unset
@@ -746,7 +752,7 @@ Constants: `env.Default` (`".env"`), `env.ErrKeyNotFound` (the single not-found 
 import (
 	"os"
 
-	"github.com/kovey/cli-go/gui"
+	"github.com/kovey/cli-go/v2/gui"
 )
 
 table := gui.NewTable()
@@ -1018,6 +1024,29 @@ cd examples/02-daemon && go mod download && go test ./... -count=1
 
 v2.0.0 completely removes the v1 compatibility layer: the v2 names are the only public definitions, there are no alias definitions, no global command-line singletons, no legacy constructor modes, no package-level duration/health/parent fallbacks, and no readers for old PID files or old daemon-state schema versions. Existing v1 code must be migrated to the v2 API and strict semantics below.
 
+### Module Path and Imports
+
+Under Go's semantic import versioning rules, a module released at major version v2+ must carry the major version suffix in its module path. The v2 module path is therefore `github.com/kovey/cli-go/v2`, while v1 remains at the un-suffixed module path `github.com/kovey/cli-go`.
+
+Update the module requirement:
+
+```go
+require github.com/kovey/cli-go/v2 v2.0.0
+```
+
+Update every import to the `/v2` module path:
+
+```go
+import (
+	"github.com/kovey/cli-go/v2/app"
+	"github.com/kovey/cli-go/v2/env"
+	"github.com/kovey/cli-go/v2/gui"
+	"github.com/kovey/cli-go/v2/util"
+)
+```
+
+The GitHub repository URL itself stays `github.com/kovey/cli-go` (links on GitHub do not carry the `/v2` module suffix).
+
 ### Removed v1 Names and Behaviors
 
 | Removed v1 name / behavior | v2 replacement |
@@ -1043,7 +1072,7 @@ v2.0.0 completely removes the v1 compatibility layer: the v2 names are the only 
 ### Behavior Changes
 
 - **Error returns instead of process termination** — `CommandLine.Parse` returns `error`; help returns `ErrHelpRequested` (and `RunContext` treats it as `nil`). `Daemon.Run`/`RunContext` return errors instead of calling `os.Exit`; library code contains no `os.Exit`. Callers (e.g. `main`) own exit codes.
-- **No `.env` init side effect** — importing `github.com/kovey/cli-go/app` does not load `.env`. Loading happens in `New`/`NewDaemon` according to `Config.EnvFile` (default `.env`; `WithoutEnv()` disables it) and is reloaded at runtime when the default `.env` changes. Load failures warn and never block startup.
+- **No `.env` init side effect** — importing `github.com/kovey/cli-go/v2/app` does not load `.env`. Loading happens in `New`/`NewDaemon` according to `Config.EnvFile` (default `.env`; `WithoutEnv()` disables it) and is reloaded at runtime when the default `.env` changes. Load failures warn and never block startup.
 - **Atomic `env.Load`** — parsing/validation completes before applying; an invalid line means no variable from that file takes effect. Supports `export`, single/double-quoted values, key validation, duplicate-key last-wins, and mutex-protected concurrent access; non-quoted values preserve interior spaces and `=`.
 - **Bare service readiness/health default** — a non-nil service that does not implement `ReadyInterface`/`HealthInterface` is considered `ready=true`/`healthy=true` (services embedding `ServBase` use the no-op callbacks). When no service is attached, status remains zero.
 - **Strict PID identity** — records are always written as `supervisor-worker-supervisorSid-workerSid`; liveness requires the PID to be alive and the recorded session id to be positive and equal to the current `Getsid(pid)`. Invalid or reused records are cleaned as stale and never signaled.

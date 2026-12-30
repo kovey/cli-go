@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/kovey/cli-go/env"
+	"github.com/kovey/cli-go/v2/env"
 	"github.com/kovey/debug-go/debug"
 )
 

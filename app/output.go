@@ -4,7 +4,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/kovey/cli-go/gui"
+	"github.com/kovey/cli-go/v2/gui"
 )
 
 func (d *Daemon) outWriter() io.Writer {

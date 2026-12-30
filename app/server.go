@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/kovey/cli-go/env"
-	"github.com/kovey/cli-go/util"
+	"github.com/kovey/cli-go/v2/env"
+	"github.com/kovey/cli-go/v2/util"
 	"github.com/kovey/debug-go/async"
 )
 
