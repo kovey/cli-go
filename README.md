@@ -3,7 +3,7 @@
 [![Go Version](https://img.shields.io/badge/Go-%3E%3D%201.23-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![Test](https://github.com/kovey/cli-go/actions/workflows/test.yml/badge.svg)](https://github.com/kovey/cli-go/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v2.1.1-blue.svg)](https://github.com/kovey/cli-go/releases)
+[![Version](https://img.shields.io/badge/version-v2.0.0-blue.svg)](https://github.com/kovey/cli-go/releases)
 
 An embedded framework for single-machine Go CLI applications on Unix-like systems (Linux/macOS; Windows is not supported): hierarchical subcommands and typed flags, help and version output, `.env` configuration, terminal rendering, and a built-in lightweight supervisor for daemon mode with a worker control channel, heartbeat watchdog, configurable restart policies, PID session identity, and a schema v2 state file.
 
@@ -17,7 +17,7 @@ An embedded framework for single-machine Go CLI applications on Unix-like system
 - **Hierarchical subcommands** — positional commands nested arbitrarily deep, with flags scoped per level and root fallback
 - **Short & long flags** — typed values (`string`, `int`, `float64`, `bool`) and presence-only flags
 - **Typed safe getters** — `GetString`/`GetInt`/`GetBool`/`GetFloat` return errors instead of panicking
-- **Primary v2 names** — `TypeString`/`TypeInt`/`TypeBool`/`TypeFloat`, `CommandStart`/`CommandStop`/…, `ErrAppInit`/`ErrAppCrashLoop`/…, `DaemonBackgroundEnv`, `CleanDefault`/`CleanHelp`/`CleanVersion`; the v1 compatibility layer is fully removed in v2.1.0
+- **Primary v2 names** — `TypeString`/`TypeInt`/`TypeBool`/`TypeFloat`, `CommandStart`/`CommandStop`/…, `ErrAppInit`/`ErrAppCrashLoop`/…, `DaemonBackgroundEnv`, `CleanDefault`/`CleanHelp`/`CleanVersion`; the v1 compatibility layer is fully removed in v2.0.0
 - **Small capability interfaces** — `AppInterface` is composed from `FlagRegistrar`, `FlagReader`, `ContextProvider`, `ChildRunner`, `CommandLineCleaner`
 - **Built-in daemon lifecycle** — launcher → supervisor → worker, atomic PID records with supervisor/worker session ids, readiness handshake (`start --daemon` waits for pid liveness and `ready==true`), graceful stop with timeout and `SIGKILL` process-group fallback, stale/corrupt PID cleanup
 - **Supervisor ↔ worker control channel** — local Unix socket (`ctl.sock`, mode `0600`) carrying `hello`/`heartbeat`/`status`/`exit` messages; failures only warn and never block the worker
@@ -1014,13 +1014,13 @@ cd examples/02-daemon && go mod download && go test ./... -count=1
 
 ---
 
-## Migration Guide (v1 → v2.1)
+## Migration Guide (v1 → v2)
 
-v2.1.0 completely removes the v1 compatibility layer: the v2 names are the only public definitions, there are no alias definitions, no global command-line singletons, no legacy constructor modes, no package-level duration/health/parent fallbacks, and no readers for old PID files or old daemon-state schema versions. Existing v1 code must be migrated to the v2 API and strict semantics below.
+v2.0.0 completely removes the v1 compatibility layer: the v2 names are the only public definitions, there are no alias definitions, no global command-line singletons, no legacy constructor modes, no package-level duration/health/parent fallbacks, and no readers for old PID files or old daemon-state schema versions. Existing v1 code must be migrated to the v2 API and strict semantics below.
 
 ### Removed v1 Names and Behaviors
 
-| Removed v1 name / behavior | v2.1 replacement |
+| Removed v1 name / behavior | v2 replacement |
 |----------------------------|------------------|
 | `TYPE_STRING`, `TYPE_INT`, `TYPE_BOOL`, `TYPE_FLOAT` | `TypeString`, `TypeInt`, `TypeBool`, `TypeFloat` defined in `app/flag.go` |
 | `Ko_Command_Start`, `Ko_Command_Reload`, `Ko_Command_Stop`, `Ko_Command_Kill`, `Ko_Command_Restart`, `Ko_Command_Daemon`, `Ko_Command_Help` | `CommandStart`, `CommandReload`, `CommandStop`, `CommandKill`, `CommandRestart`, `CommandDaemon`, `CommandHelp` |
@@ -1052,15 +1052,29 @@ v2.1.0 completely removes the v1 compatibility layer: the v2 names are the only 
 
 ---
 
-## What's New in v2.1.1
+## What's New in v2.0.0
 
-### Linux Build Fix
+v2.0.0 is the single v2 release: it ships the P0–P2 architecture refactor, the complete removal of the v1 compatibility layer, and the Linux session-id build fix.
 
-- Fixed the Linux CI compile failure (`undefined: syscall.Getsid` in `app/pidfile.go`): `processSessionID` now uses the cross-platform `golang.org/x/sys/unix.Getsid`, and `golang.org/x/sys` (already present in `go.mod`/`go.sum`) is now declared as a direct dependency.
+### P0 — Correctness and embeddability
 
----
+- Per-instance `Options`/`Config` (`DefaultConfig`, `Config`, `DaemonConfig`, functional options) with isolated `CommandLine`/help/context per app instance; multiple apps can run in one process.
+- Removed all library `os.Exit`: `Parse`/`ParseE` return errors (`ErrHelpRequested`), `Run`/`RunContext` return errors; examples handle exit codes in `main`.
+- Fixed shutdown ordering and child-goroutine reclamation: cancel context → wait `RunChild` with timeout → close async logging.
+- Supervisor ↔ worker Unix socket control channel (`hello`/`heartbeat`/`status`/`exit`), readiness handshake waiting for PID liveness + state `ready==true`, heartbeat watchdog killing and restarting a silent worker, and health/readiness synced to state.
 
-## What's New in v2.1.0
+### P1 — Reliability and configurability
+
+- PID session identity (`sid`) with PID-reuse detection, enforced under the strict 4-segment PID format (legacy PID files are rejected and cleaned as stale; see the migration guide).
+- Configurable timeouts, backoff, jitter, restart policies (`RestartAlways`/`RestartOnFailure`/`RestartNever`), restart window limit and crash-loop detection/preservation.
+- Daemon state schema v2 with lifecycle status, ready/healthy/error/heartbeat fields and atomic writes; `LoadDaemonState`/`Daemon.State`, strictly accepting `schema_version == 2`.
+- Injectable `Logger` (default debug-go adapter), `Output`/`ErrorOutput`, and `Clock`; writer-aware `gui` output functions (`Println*To`, `Table.ShowTo`).
+
+### P2 — API and engineering polish
+
+- `AppInterface` composed from small capability interfaces while preserving all existing methods; safe typed getters (`GetString`/`GetInt`/`GetBool`/`GetFloat`), the primary v2 names (`Type*`/`Command*`/`ErrApp*`), and `New`/`RunContext`.
+- Atomic `.env` parsing with `export`, quotes/escapes, key validation, duplicate-key last-wins, mutex-protected state and no `app` package `init` side effects.
+- `gui.Wrap` exposes `Columns()`/`Lines()` (safe for `Weight <= 0`); fuzz seed tests for flag and env parsing; real-binary daemon E2E test; CI adds race, coverage threshold (>=70%), example builds and daemon E2E.
 
 ### v1 Compatibility Layer Fully Removed
 
@@ -1069,10 +1083,14 @@ v2.1.0 completely removes the v1 compatibility layer: the v2 names are the only 
 - Removed behavior compatibility: `Daemon` no longer has a legacy flag or zero-config path; `New`/`NewDaemon` always build on `DefaultConfig` + options. All package-level mutable timeout/health/parent fallbacks were replaced by `DaemonConfig` fields, constants, and the unexported `Daemon.parentPID` test injection hook, so instances are isolated even in one process.
 - Removed v1 persistence/syntax compatibility: PID files require 4 segments with positive session ids; daemon state accepts only `schema_version == 2`; unquoted `.env` values keep interior spaces and `=` and only trim surrounding whitespace.
 
+### Linux Build Fix
+
+- Fixed the Linux CI compile failure (`undefined: syscall.Getsid` in `app/pidfile.go`): `processSessionID` now uses the cross-platform `golang.org/x/sys/unix.Getsid`, and `golang.org/x/sys` (already present in `go.mod`/`go.sum`) is now declared as a direct dependency.
+
 ### Repository and Documentation Migration
 
 - Migrated all packages, tests, and examples (`app`, `env`, `gui`, `util`, `examples/01-basic`, `examples/02-daemon`) to the v2 names and strict semantics; added coverage for old PID formats being rejected/cleaned, invalid schema versions (0/1/3/missing) being rejected, zero/negative sid rejection, and instance-isolated config injection.
-- Rewrote the README for v2.1.0 with the primary API reference, strict PID/state/env rules, updated examples and project structure, and the removed-v1-name table above.
+- Rewrote the README for v2.0.0 with the primary API reference, strict PID/state/env rules, updated examples and project structure, and the removed-v1-name table above.
 - Verification gates pass: `gofmt`, `go test ./... -count=1`, `go vet ./...`, `go test -race ./... -count=1`, example builds, `examples/02-daemon` E2E, coverage ≥ 70%, and standards checks.
 
 ---
